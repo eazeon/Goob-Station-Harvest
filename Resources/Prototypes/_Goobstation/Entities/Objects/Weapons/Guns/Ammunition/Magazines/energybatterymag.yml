@@ -20,7 +20,7 @@
   id: EnergyMagRifleLethal
   parent: [ EnergyRifleMagBase, BaseSecurityContraband ]
   name: energy rifle magazine (lethal)
-  description: Cellule de puissance avec convertisseur créant un boulon léthal à l'extrémité du fusil énergétique.
+  description: Cellule de puissance avec convertisseur créant un rayon léthal à l'extrémité du fusil énergétique.
   components:
   - type: Sprite
     layers:
@@ -34,7 +34,7 @@
   id: EnergyMagRifleDisabler
   parent: [ EnergyRifleMagBase, BaseSecurityContraband ]
   name: energy rifle magazine (disabler)
-  description: Cellule de puissance avec convertisseur créant un boulon désactivateur à l'extrémité du fusil énergétique.
+  description: Cellule de puissance avec convertisseur créant un rayon désactivateur à l'extrémité du fusil énergétique.
   components:
   - type: Sprite
     layers:
@@ -42,13 +42,13 @@
       map: [ "enum.GunVisualLayers.Base" ]
   - type: BatteryAmmoProvider
     proto: RifleBulletEnergyGunDisabler
-    fireCost: 50
+    fireCost: 25 # only real magfed with disabler bolts
 
 - type: entity
   id: EnergyMagRifleIon
   parent: [ EnergyRifleMagBase, BaseSecurityContraband ]
   name: energy rifle magazine (Ion)
-  description: Cellule de puissance avec convertisseur créant un boulon ionisant à l'extrémité du fusil énergétique.
+  description: Cellule de puissance avec convertisseur créant un rayon ionisant à l'extrémité du fusil énergétique.
   components:
   - type: Sprite
     layers:
@@ -62,12 +62,15 @@
   id: EnergyMagRifleOverchargeLethal
   parent: [ EnergyRifleMagBase, BaseSecurityContraband ]
   name: energy rifle magazine (overcharge)
-  description: Le convertisseur de puissance de ce chargeur a été modifié pour tirer un boulon encore plus puissant en échange d'une consommation d'énergie accrue.
+  description: Le convertisseur de puissance de ce chargeur a été modifié pour tirer un rayon encore plus puissant en échange d'une consommation d'énergie accrue.
   components:
   - type: Sprite
     layers:
     - state: erifle_overcharge
       map: [ "enum.GunVisualLayers.Base" ]
+  - type: Battery
+    maxCharge: 2000
+    startingCharge: 2000
   - type: BatteryAmmoProvider
     proto: RifleBulletEnergyGunOverchargeLethal
-    fireCost: 66 #15 shot hopefully
+    fireCost: 100 #consistency with new magfeds
