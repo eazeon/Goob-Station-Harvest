@@ -25,7 +25,7 @@ SPDX-License-Identifier: AGPL-3.0-or-later
 ## Harvest Sation
 
 Ce git héberge le code actuellement utilisé pour le serveur français "Station Harvest" sur SS14. 
-Ce code est un fork du code utilisé sur GoobStation.
+Ce code est un fork du code utilisé sur GoobStation - [Lien du git](https://github.com/Goob-Station/Goob-Station)
 
 
 
