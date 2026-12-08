@@ -42,7 +42,7 @@ public sealed class AndroidMapAuditTests
     {
         "Atlas", "Amber", "Bagel", "Box", "Cluster", "Core", "Fland", "Marathon", "Meta", "Oasis", "Omega", "Origin",
         "Saltern", "Packed", "FlandHighPop", "OasisHighPop", "Kettle", "Leonid", "Delta", "Chloris", "Cog",
-        "Serpentcrest", "Shoukou", "Dove",
+        "Serpentcrest", "Shoukou", "Submarine", "Dove",
     };
 
     /// <summary>
