@@ -29,8 +29,8 @@ using Robust.Shared.Prototypes;
 namespace Content.IntegrationTests.Tests._Harvest.AndroidNpc;
 
 /// <summary>
-/// Every map of the rotation can host the androids: their workplaces are found, and their breaks land somewhere
-/// sensible (a stool at the bar, a chair at a dining table in front of the kitchen), never in maintenance.
+/// Every map of the rotation can host the androids: their workplaces are found, and their breaks land somewhere sensible
+/// (a stool at the bar, a chair at a dining table in front of the kitchen), never in maintenance.
 /// </summary>
 [TestFixture]
 public sealed class AndroidMapAuditTests
@@ -40,9 +40,31 @@ public sealed class AndroidMapAuditTests
     /// </summary>
     private static readonly string[] PoolMaps =
     {
-        "Atlas", "Amber", "Bagel", "Box", "Cluster", "Core", "Fland", "Marathon", "Meta", "Oasis", "Omega", "Origin",
-        "Saltern", "Packed", "FlandHighPop", "OasisHighPop", "Kettle", "Leonid", "Delta", "Chloris", "Cog",
-        "Serpentcrest", "Shoukou", "Submarine", "Dove",
+        "Atlas",
+        "Amber",
+        "Bagel",
+        "Box",
+        "Cluster",
+        "Core",
+        "Fland",
+        "Marathon",
+        "Meta",
+        "Oasis",
+        "Omega",
+        "Origin",
+        "Saltern",
+        "Packed",
+        "FlandHighPop",
+        "OasisHighPop",
+        "Kettle",
+        "Leonid",
+        "Delta",
+        "Chloris",
+        "Cog",
+        "Serpentcrest",
+        "Shoukou",
+        "Submarine",
+        "Dove", // Harvest port from Harmony
     };
 
     /// <summary>
