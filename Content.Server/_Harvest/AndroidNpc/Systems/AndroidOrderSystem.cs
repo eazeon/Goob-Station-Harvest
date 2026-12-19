@@ -407,7 +407,8 @@ public sealed class AndroidOrderSystem : EntitySystem
             return lines;
         }
 
-        lines.Add(feedback.StatusReportNoTask);
+        // Nothing in particular: "I'm working. No active task." contradicted itself.
+        lines[0] = feedback.StatusReportNoTask;
         return lines;
     }
 

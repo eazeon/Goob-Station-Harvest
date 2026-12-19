@@ -17,7 +17,6 @@ using Content.Shared.Light.EntitySystems;
 using Content.Shared.Mobs.Components;
 using Content.Shared.Mobs;
 using Robust.Shared.GameObjects;
-using Robust.Shared.Log;
 using Robust.Shared.Map.Components;
 using Robust.Shared.Map;
 
@@ -52,15 +51,12 @@ public sealed class SelectDirtyTargetAction : IBehaviorNode
             (blackboard.EntityManager.HasComponent<FloorCleanerComponent>(e) ||
              blackboard.EntityManager.HasComponent<SprayComponent>(e)));
 
-        blackboard.Log.Debug($"[SelectDirtyTarget] canMop={canMop} canBagTrash={canBagTrash} canLightReplace={canLightReplace} canScrub={canScrub} KnownDirtyTargets={memory.KnownDirtyTargets.Count}");
-
         // A tool do-after is in progress for the current target; keep it until the do-after finishes.
         // This prevents EquipItemAction from switching tools and cancelling the do-after.
         if (inventory.CurrentToolTarget is { } currentTarget &&
             !blackboard.EntityManager.Deleted(currentTarget) &&
             inventorySystem.IsToolDoAfterRunning(owner, inventory, out _))
         {
-            blackboard.Log.Debug($"[SelectDirtyTarget] keeping target {currentTarget} while tool do-after is running");
             return BehaviorStatus.Success;
         }
 
@@ -71,7 +67,6 @@ public sealed class SelectDirtyTargetAction : IBehaviorNode
             IsStillDirtyTarget(inventory.CurrentToolTarget.Value, blackboard) &&
             HasWorkingToolFor(inventory.CurrentToolTarget.Value, blackboard, canMop, canBagTrash, canLightReplace, canScrub))
         {
-            blackboard.Log.Debug($"[SelectDirtyTarget] Already have target {inventory.CurrentToolTarget.Value}");
             return BehaviorStatus.Success;
         }
 
@@ -84,7 +79,6 @@ public sealed class SelectDirtyTargetAction : IBehaviorNode
                     : !IsStillDirtyTarget(stale, blackboard)
                         ? "clean"
                         : "notool";
-            blackboard.Log.Debug($"[SelectDirtyTarget] Clearing stale target {stale} because {why}");
             blackboard.Claims.ReleaseClaim(stale);
         }
 
@@ -171,7 +165,6 @@ public sealed class SelectDirtyTargetAction : IBehaviorNode
             inventory.CurrentToolTarget = candidate;
             inventory.ToolUseStarted = false;
             inventory.LastTargetWasLiquid = blackboard.EntityManager.HasComponent<PuddleComponent>(candidate);
-            blackboard.Log.Debug($"[SelectDirtyTarget] Selected target {candidate} (liquid: {inventory.LastTargetWasLiquid})");
 
             break;
         }
@@ -304,7 +297,6 @@ public sealed class SelectDirtyTileAction : IBehaviorNode
             currentTile.IsValid(blackboard.EntityManager) &&
             blackboard.EntityManager.System<AndroidInventorySystem>().IsToolDoAfterRunning(owner, inventory, out _))
         {
-            blackboard.Log.Debug($"[SelectDirtyTile] keeping tile {currentTile.Position} while tool do-after is running");
             return BehaviorStatus.Success;
         }
 
@@ -368,7 +360,6 @@ public sealed class SelectDirtyTileAction : IBehaviorNode
             selected = candidate;
             memory.CurrentDirtyTile = candidate;
             inventory.ToolUseStarted = false;
-            blackboard.Log.Debug($"[SelectDirtyTile] Selected tile {candidate.Position} on {candidate.EntityId}");
             break;
         }
 
@@ -377,7 +368,6 @@ public sealed class SelectDirtyTileAction : IBehaviorNode
 
         if (!selected.HasValue)
         {
-            blackboard.Log.Debug("[SelectDirtyTile] No dirty tile remained after validation");
             return BehaviorStatus.Failure;
         }
 
@@ -395,8 +385,6 @@ public sealed class SelectBrokenLightAction : IBehaviorNode
     /// <inheritdoc />
     public BehaviorStatus Tick(EntityUid owner, AndroidBlackboard blackboard, float frameTime)
     {
-        var sawmill = blackboard.Log;
-
         if (blackboard.EntityManager.Deleted(owner))
             return BehaviorStatus.Failure;
 
@@ -417,7 +405,6 @@ public sealed class SelectBrokenLightAction : IBehaviorNode
             SelectDirtyTargetAction.IsStillDirtyTarget(current, blackboard) &&
             canLightReplace)
         {
-            sawmill.Debug($"[SelectBrokenLight] continuing {current}");
             return BehaviorStatus.Success;
         }
 
@@ -513,7 +500,6 @@ public sealed class SelectBrokenLightAction : IBehaviorNode
             selected = candidate;
             inventory.CurrentToolTarget = candidate;
             inventory.ToolUseStarted = false;
-            sawmill.Debug($"[SelectBrokenLight] selected {candidate}");
             break;
         }
 

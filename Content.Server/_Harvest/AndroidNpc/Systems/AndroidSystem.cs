@@ -34,7 +34,6 @@ using Content.Shared._Shitmed.Cybernetics;
 using Content.Shared._Shitmed.Medical.Surgery.Pain.Components;
 using Content.Shared._Shitmed.Medical.Surgery.Wounds.Components;
 using Robust.Shared.GameObjects;
-using Robust.Shared.Log;
 using Robust.Shared.Map;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Random;
@@ -53,7 +52,6 @@ public sealed class AndroidSystem : EntitySystem
     [Dependency] private readonly SharedTransformSystem _transform = default!;
     [Dependency] private readonly SharedHumanoidAppearanceSystem _humanoid = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
-    [Dependency] private readonly ILogManager _logManager = default!;
     [Dependency] private readonly IPrototypeManager _prototypeManager = default!;
     [Dependency] private readonly IRobustRandom _random = default!;
     [Dependency] private readonly ClaimedTargetsSystem _claims = default!;
@@ -63,15 +61,8 @@ public sealed class AndroidSystem : EntitySystem
 
     private readonly IBlacklistManager _blacklist = new BlacklistManager();
 
-    private ISawmill _sawmill = default!;
     private readonly Dictionary<AndroidJob, IBehaviorNode> _trees = new();
     private readonly HashSet<string> _usedNames = new();
-    private readonly System.Diagnostics.Stopwatch _stopwatch = System.Diagnostics.Stopwatch.StartNew();
-
-    /// <summary>
-    /// A behavior tree tick slower than this is logged, so stalls can be traced to a branch.
-    /// </summary>
-    private const double SlowTreeTickMs = 10;
 
     /// <summary>
     /// All currently loaded behavior trees, keyed by job.
@@ -82,7 +73,6 @@ public sealed class AndroidSystem : EntitySystem
     {
         base.Initialize();
 
-        _sawmill = _logManager.GetSawmill("AndroidNpc");
         BuildTrees();
 
         SubscribeLocalEvent<AndroidComponent, MapInitEvent>(OnMapInit, after: [typeof(LoadoutSystem)]);
@@ -152,10 +142,7 @@ public sealed class AndroidSystem : EntitySystem
             android.NextTreeTickAt = now + TimeSpan.FromSeconds(_prototypeManager.AndroidConfig().TreeTickIntervalSeconds);
 
             if (!_trees.TryGetValue(android.Job, out var tree))
-            {
-                _sawmill.Warning($"No behavior tree for job {android.Job}");
                 continue;
-            }
 
             _blacklist.Cleanup(android, _timing.CurTime);
 
@@ -166,15 +153,7 @@ public sealed class AndroidSystem : EntitySystem
                 blackboard.Trace = android.Trace;
             }
 
-            var started = _stopwatch.Elapsed;
             tree.Tick(uid, blackboard, treeFrameTime);
-            var ms = (_stopwatch.Elapsed - started).TotalMilliseconds;
-
-            if (ms > SlowTreeTickMs)
-            {
-                var trace = android.Trace is { Count: > 0 } lines ? $"; trace: {string.Join(" / ", lines.Select(l => l.Trim()))}" : string.Empty;
-                _sawmill.Warning($"[{identity.FirstName}] Slow behavior tree tick: {ms:F1} ms ({android.Status}, break {android.BreakState}){trace}");
-            }
         }
     }
 
@@ -237,7 +216,6 @@ public sealed class AndroidSystem : EntitySystem
         // Allow the shared NPC steering system to process this entity.
         _entityManager.EnsureComponent<ActiveNPCComponent>(uid);
 
-        _sawmill.Info($"[{identity.FirstName}] Android initialized");
     }
 
     private void SetRandomPatrolNudge(EntityUid uid, AndroidMemoryComponent memory)
@@ -278,7 +256,6 @@ public sealed class AndroidSystem : EntitySystem
         }
     }
 
-
     private string GetJobTitle(AndroidJob job)
     {
         return _prototypeManager.AndroidJobData(job)?.JobTitle ?? job.ToString();
@@ -300,7 +277,6 @@ public sealed class AndroidSystem : EntitySystem
 
         if (allNames.Count == 0)
         {
-            _sawmill.Warning("Android name pool exhausted; reusing names");
             _usedNames.Clear();
 
             foreach (var list in nameLists)
@@ -467,7 +443,6 @@ public sealed class AndroidSystem : EntitySystem
             var slotId = organ.SlotId;
             if (!_bodySystem.TryRemoveOrgan(organId, organ))
             {
-                _sawmill.Warning($"Failed to remove organic {slotId} organ from android part {partId}");
                 continue;
             }
 
@@ -476,7 +451,6 @@ public sealed class AndroidSystem : EntitySystem
             var newOrgan = Spawn(cyberProto, Transform(partId).Coordinates);
             if (!_bodySystem.InsertOrgan(partId, newOrgan, slotId, part))
             {
-                _sawmill.Warning($"Failed to insert cybernetic {slotId} organ into android part {partId}");
                 QueueDel(newOrgan);
             }
         }

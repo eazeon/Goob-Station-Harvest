@@ -78,4 +78,16 @@ public sealed partial class AndroidMedicComponent : Component
     /// </summary>
     [ViewVariables] public Dictionary<EntityUid, TimeSpan> UnreachableBeds { get; } = new();
 
+    /// <summary>
+    /// Patients the paramedic could not walk up to, and when: left alone for a while, so a body behind a locked
+    /// door does not keep it from everyone else.
+    /// </summary>
+    [ViewVariables] public Dictionary<EntityUid, TimeSpan> UnreachablePatients { get; } = new();
+
+    /// <summary>
+    /// The last patient no path reached. A single failed search can be transient (a door closing on a long trip):
+    /// a patient is only given up the second time in a row. Cleared once the paramedic is next to a patient.
+    /// </summary>
+    [ViewVariables] public EntityUid? NoPathPatient { get; set; }
+
 }

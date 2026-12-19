@@ -14,7 +14,6 @@ public sealed partial class PathfindingSystem
     [Dependency] private readonly AccessReaderSystem _accessReader = default!;
     [Dependency] private readonly SharedAirlockSystem _airlock = default!;
     [Dependency] private readonly SharedDoorSystem _doors = default!;
-
     /// <summary>
     /// Closed doors on the entity's map that it cannot open: no access, bolted, unpowered, or not interactive
     /// at all (blast doors). Computed on the main thread before the request runs in parallel.

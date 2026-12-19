@@ -41,6 +41,7 @@ public static class MedicTree
                             new MoveToAction((owner, bb) => bb.System<AndroidMedicSystem>().PatientCoordinates(owner), 1f)
                             {
                                 NoPathRetryWindow = RescueNoPathWindow,
+                                OnNoPath = Unreachable,
                             },
                             new ConditionNode((_, _) => false)
                         }
@@ -58,6 +59,7 @@ public static class MedicTree
                     new MoveToAction((owner, bb) => bb.System<AndroidMedicSystem>().PatientCoordinates(owner), 1f, Drop)
                     {
                         NoPathRetryWindow = RescueNoPathWindow,
+                        OnNoPath = Unreachable,
                     }
                 }
             }
@@ -92,5 +94,13 @@ public static class MedicTree
     {
         if (bb.EntityManager.TryGetComponent<AndroidMedicComponent>(owner, out var medic))
             bb.System<AndroidMedicSystem>().DropPatient(owner, medic);
+    }
+
+    /// <summary>
+    /// No path reaches the patient (a locked escape pod, a body placed by the map): leave it alone for a while.
+    /// </summary>
+    private static void Unreachable(EntityUid owner, AndroidBlackboard bb)
+    {
+        bb.System<AndroidMedicSystem>().PatientUnreachable(owner);
     }
 }

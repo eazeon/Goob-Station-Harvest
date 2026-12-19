@@ -139,7 +139,12 @@ public sealed partial class AndroidOrderFeedbackPrototype : IPrototype
 
     [DataField("statusReportKeepDistance")] public string StatusReportKeepDistance { get; private set; } = "I will keep my distance.";
 
-    [DataField("statusReportNoTask")] public string StatusReportNoTask { get; private set; } = "No active task.";
+    /// <summary>
+    /// Said by a badly damaged android leaving for cryostorage to be replaced.
+    /// </summary>
+    [DataField("leavingDamaged")] public string LeavingDamaged { get; private set; } = "I'm too damaged to work. Going for maintenance, a replacement is on its way.";
+
+    [DataField("statusReportNoTask")] public string StatusReportNoTask { get; private set; } = "I'm on duty, nothing in progress right now.";
 
     [DataField("statusReportServing")] public string StatusReportServing { get; private set; } = "I am preparing an order for {target}.";
 

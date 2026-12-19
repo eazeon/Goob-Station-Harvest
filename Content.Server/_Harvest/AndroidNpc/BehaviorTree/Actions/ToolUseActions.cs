@@ -25,7 +25,6 @@ using Content.Shared.Storage;
 using Content.Shared.Timing;
 using Content.Shared.Trigger.Components;
 using Robust.Shared.GameObjects;
-using Robust.Shared.Log;
 using Robust.Shared.Map.Components;
 using Robust.Shared.Map;
 using Robust.Shared.Random;
@@ -50,27 +49,20 @@ public sealed class EquipItemAction : IBehaviorNode
     /// <inheritdoc />
     public BehaviorStatus Tick(EntityUid owner, AndroidBlackboard blackboard, float frameTime)
     {
-        var sawmill = blackboard.Log;
-
         if (blackboard.EntityManager.Deleted(owner))
         {
-            sawmill.Warning("[EquipItem] owner deleted");
             return BehaviorStatus.Failure;
         }
 
         var proto = _getPrototype(owner, blackboard);
 
-        sawmill.Debug($"[EquipItem] requested prototype: {proto ?? "(null)"}");
-
         if (string.IsNullOrEmpty(proto))
         {
-            sawmill.Warning("[EquipItem] no prototype");
             return BehaviorStatus.Failure;
         }
 
         if (!blackboard.EntityManager.TryGetComponent<AndroidInventoryComponent>(owner, out var inventory))
         {
-            sawmill.Warning("[EquipItem] no inventory");
             return BehaviorStatus.Failure;
         }
 
@@ -83,7 +75,6 @@ public sealed class EquipItemAction : IBehaviorNode
             blackboard.EntityManager.TryGetComponent<MetaDataComponent>(equipped.Value, out var meta) &&
             meta.EntityPrototype?.ID == proto)
         {
-            sawmill.Debug($"[EquipItem] already equipped {equipped.Value} ({proto})");
             inventory.EquippedItem = equipped.Value;
             return BehaviorStatus.Success;
         }
@@ -92,11 +83,8 @@ public sealed class EquipItemAction : IBehaviorNode
         // cancel the do-after and produce overlapping/stuttering progress bars.
         if (invSys.IsToolDoAfterRunning(owner, inventory, out var runningTool))
         {
-            sawmill.Debug($"[EquipItem] tool do-after is running for {runningTool.Value}; preserving it");
-
             if (equipped == runningTool)
             {
-                sawmill.Debug($"[EquipItem] requested {proto} but keeping running tool {runningTool.Value}");
                 return BehaviorStatus.Success;
             }
 
@@ -105,11 +93,9 @@ public sealed class EquipItemAction : IBehaviorNode
             inventory.PreviousEquippedItem = inventory.EquippedItem;
             if (invSys.Equip(owner, inventory, runningTool.Value))
             {
-                sawmill.Debug($"[EquipItem] re-equipped running tool {runningTool.Value}");
                 return BehaviorStatus.Success;
             }
 
-            sawmill.Warning($"[EquipItem] failed to re-equip running tool {runningTool.Value}; retrying");
             return BehaviorStatus.Running;
         }
 
@@ -117,23 +103,18 @@ public sealed class EquipItemAction : IBehaviorNode
 
         if (!item.HasValue)
         {
-            sawmill.Warning($"[EquipItem] could not find {proto} in {inventory.OwnedItems.Count} owned items");
             return BehaviorStatus.Failure;
         }
-
-        sawmill.Debug($"[EquipItem] found {item.Value} for {proto}; trying to equip");
 
         // Track the previously equipped item before Equip() overwrites the active hand.
         inventory.PreviousEquippedItem = inventory.EquippedItem;
 
         if (!blackboard.EntityManager.System<AndroidInventorySystem>().Equip(owner, inventory, item.Value))
         {
-            sawmill.Warning($"[EquipItem] Equip() failed for {item.Value}");
             return BehaviorStatus.Failure;
         }
 
         inventory.EquippedItem = item.Value;
-        sawmill.Debug($"[EquipItem] equipped {item.Value} ({proto})");
         return BehaviorStatus.Success;
     }
 }
@@ -159,12 +140,9 @@ public sealed class UseItemAction : IBehaviorNode
     /// <inheritdoc />
     public BehaviorStatus Tick(EntityUid owner, AndroidBlackboard blackboard, float frameTime)
     {
-        var sawmill = blackboard.Log;
-
         // PRE-VALIDATION
         if (blackboard.EntityManager.Deleted(owner))
         {
-            sawmill.Warning("[UseItem] owner deleted");
             return BehaviorStatus.Failure;
         }
 
@@ -172,24 +150,19 @@ public sealed class UseItemAction : IBehaviorNode
 
         if (!target.HasValue || blackboard.EntityManager.Deleted(target.Value))
         {
-            sawmill.Debug($"[UseItem] target missing: {target?.Id ?? 0}");
             return BehaviorStatus.Failure;
         }
 
         if (!blackboard.EntityManager.TryGetComponent<AndroidInventoryComponent>(owner, out var inventory))
         {
-            sawmill.Warning("[UseItem] no inventory");
             return BehaviorStatus.Failure;
         }
 
         var invSys = blackboard.EntityManager.System<AndroidInventorySystem>();
         var equipped = inventory.EquippedItem;
 
-        sawmill.Debug($"[UseItem] equipped={equipped.ToString()} target={target.ToString()}");
-
         if (!equipped.HasValue || blackboard.EntityManager.Deleted(equipped.Value))
         {
-            sawmill.Warning("[UseItem] no equipped item");
             blackboard.Claims.ReleaseClaim(target.Value);
             inventory.CurrentToolTarget = null;
             return BehaviorStatus.Failure;
@@ -206,7 +179,6 @@ public sealed class UseItemAction : IBehaviorNode
         if (!IsValidFloorTarget(target.Value, blackboard))
         {
             var tx = blackboard.EntityManager.GetComponent<TransformComponent>(target.Value);
-            sawmill.Debug($"[UseItem] target {target.Value} is not on the floor; parent={tx.ParentUid} grid={tx.GridUid}");
             blackboard.Claims.ReleaseClaim(target.Value);
             inventory.CurrentToolTarget = null;
             return BehaviorStatus.Failure;
@@ -222,7 +194,6 @@ public sealed class UseItemAction : IBehaviorNode
             var targetPos = blackboard.EntityManager.TryGetComponent<TransformComponent>(target.Value, out var tx)
                 ? blackboard.Transform.GetWorldPosition(tx)
                 : Vector2.Zero;
-            sawmill.Debug($"[UseItem] target {target.Value} is not in interaction range; distance={(targetPos - ownerPos).Length():F2} owner={ownerPos} target={targetPos}");
             RecordFailure(owner, blackboard, target.Value);
             blackboard.Claims.ReleaseClaim(target.Value);
             inventory.CurrentToolTarget = null;
@@ -240,18 +211,15 @@ public sealed class UseItemAction : IBehaviorNode
             {
                 if (invSys.IsToolDoAfterRunning(owner, inventory, out _))
                 {
-                    sawmill.Debug($"[UseItem] waiting for scrub do-after on {target.Value}");
                     return BehaviorStatus.Running;
                 }
 
                 var targetXform = blackboard.EntityManager.GetComponent<TransformComponent>(target.Value);
                 var ev = new AfterInteractEvent(owner, equipped.Value, null, targetXform.Coordinates, true);
                 blackboard.EntityManager.EventBus.RaiseLocalEvent(equipped.Value, ev, false);
-                sawmill.Debug($"[UseItem] scrubbed {target.Value} with {equipped.Value}; handled={ev.Handled}");
 
                 if (ev.Handled && invSys.IsToolDoAfterRunning(owner, inventory, out _))
                 {
-                    sawmill.Debug($"[UseItem] scrub do-after started on {target.Value}; running");
                     return BehaviorStatus.Running;
                 }
 
@@ -265,13 +233,11 @@ public sealed class UseItemAction : IBehaviorNode
                 var spraySystem = blackboard.EntityManager.System<SharedSpraySystem>();
                 var targetXform = blackboard.EntityManager.GetComponent<TransformComponent>(target.Value);
                 spraySystem.Spray((equipped.Value, spray), new MapCoordinates(targetXform.WorldPosition, targetXform.MapID), owner);
-                sawmill.Debug($"[UseItem] sprayed {target.Value} with {equipped.Value}");
                 blackboard.Claims.ReleaseClaim(target.Value);
                 inventory.CurrentToolTarget = null;
                 return BehaviorStatus.Success;
             }
 
-            sawmill.Warning($"[UseItem] wrong tool for footprint {target.Value}; equipped={equipped.Value}");
             blackboard.Claims.ReleaseClaim(target.Value);
             inventory.CurrentToolTarget = null;
             return BehaviorStatus.Failure;
@@ -283,7 +249,6 @@ public sealed class UseItemAction : IBehaviorNode
             // the servicing branches of the tree rinse it instead of scrubbing forever.
             if (!inventorySystem.CanMopClean((equipped.Value, absorbent)))
             {
-                sawmill.Debug($"[UseItem] mop {equipped.Value} has no clean water left; needs rinsing");
                 blackboard.Claims.ReleaseClaim(target.Value);
                 inventory.CurrentToolTarget = null;
                 return BehaviorStatus.Failure;
@@ -291,13 +256,11 @@ public sealed class UseItemAction : IBehaviorNode
 
             var dirtBefore = GetDirtyVolume(target.Value, blackboard);
 
-            sawmill.Debug($"[UseItem] mopping target {target.Value} with {equipped.Value}");
             blackboard.EntityManager.System<SharedAbsorbentSystem>().Mop((equipped.Value, absorbent), owner, target.Value);
 
             // Puddle deleted or fully cleaned (now just water -> will evaporate).
             if (blackboard.EntityManager.Deleted(target.Value))
             {
-                sawmill.Debug($"[UseItem] target {target.Value} deleted after mopping");
                 blackboard.Claims.ReleaseClaim(target.Value);
                 inventory.CurrentToolTarget = null;
                 return BehaviorStatus.Success;
@@ -309,7 +272,6 @@ public sealed class UseItemAction : IBehaviorNode
 
                 if (dirtAfter <= FixedPoint2.Zero)
                 {
-                    sawmill.Debug($"[UseItem] puddle {target.Value} is now just water; success");
                     blackboard.Claims.ReleaseClaim(target.Value);
                     inventory.CurrentToolTarget = null;
                     return BehaviorStatus.Success;
@@ -319,18 +281,15 @@ public sealed class UseItemAction : IBehaviorNode
                 // rather than repeat the same no-op forever.
                 if (dirtAfter >= dirtBefore)
                 {
-                    sawmill.Debug($"[UseItem] mopping {target.Value} made no progress ({dirtBefore} -> {dirtAfter})");
                     blackboard.Claims.ReleaseClaim(target.Value);
                     inventory.CurrentToolTarget = null;
                     return BehaviorStatus.Failure;
                 }
 
-                sawmill.Debug($"[UseItem] target {target.Value} still has dirty puddle; running");
                 return BehaviorStatus.Running;
             }
 
             // A mop was equipped for something that is not a puddle (should not happen after footprint handling).
-            sawmill.Warning($"[UseItem] mop used on non-puddle {target.Value}");
             blackboard.Claims.ReleaseClaim(target.Value);
             inventory.CurrentToolTarget = null;
             return BehaviorStatus.Failure;
@@ -340,7 +299,6 @@ public sealed class UseItemAction : IBehaviorNode
             var spraySystem = blackboard.EntityManager.System<SharedSpraySystem>();
             var targetXform = blackboard.EntityManager.GetComponent<TransformComponent>(target.Value);
             spraySystem.Spray((equipped.Value, spray), new MapCoordinates(targetXform.WorldPosition, targetXform.MapID), owner);
-            sawmill.Debug($"[UseItem] sprayed {target.Value} with {equipped.Value}");
             blackboard.Claims.ReleaseClaim(target.Value);
             inventory.CurrentToolTarget = null;
             return BehaviorStatus.Success;
@@ -350,18 +308,15 @@ public sealed class UseItemAction : IBehaviorNode
             // Wait for an existing scrub do-after to finish before deciding what to do next.
             if (invSys.IsToolDoAfterRunning(owner, inventory, out _))
             {
-                sawmill.Debug($"[UseItem] waiting for scrub do-after on {target.Value}");
                 return BehaviorStatus.Running;
             }
 
             var targetXform = blackboard.EntityManager.GetComponent<TransformComponent>(target.Value);
             var ev = new AfterInteractEvent(owner, equipped.Value, null, targetXform.Coordinates, true);
             blackboard.EntityManager.EventBus.RaiseLocalEvent(equipped.Value, ev, false);
-            sawmill.Debug($"[UseItem] scrubbed {target.Value} with soap {equipped.Value}; handled={ev.Handled}");
 
             if (ev.Handled && invSys.IsToolDoAfterRunning(owner, inventory, out _))
             {
-                sawmill.Debug($"[UseItem] scrub do-after started on {target.Value}; running");
                 return BehaviorStatus.Running;
             }
 
@@ -376,7 +331,6 @@ public sealed class UseItemAction : IBehaviorNode
             // The bag is out of room; it has to be emptied into a disposal unit before this can continue.
             if (!storageSystem.HasSpace((equipped.Value, storage)))
             {
-                sawmill.Debug($"[UseItem] trash bag {equipped.Value} is full; needs emptying");
                 blackboard.Claims.ReleaseClaim(target.Value);
                 inventory.CurrentToolTarget = null;
                 return BehaviorStatus.Failure;
@@ -385,7 +339,6 @@ public sealed class UseItemAction : IBehaviorNode
             // Put trash into the equipped trash bag/box.
             if (!storageSystem.CanInsert(equipped.Value, target.Value, out var reason, storage))
             {
-                sawmill.Warning($"[UseItem] trash bag {equipped.Value} cannot accept {target.Value}: {reason ?? "unknown"}");
                 RecordFailure(owner, blackboard, target.Value);
                 blackboard.Claims.ReleaseClaim(target.Value);
                 inventory.CurrentToolTarget = null;
@@ -394,33 +347,26 @@ public sealed class UseItemAction : IBehaviorNode
 
             if (!storageSystem.Insert(equipped.Value, target.Value, out _, out _, user: owner, storageComp: storage))
             {
-                sawmill.Warning($"[UseItem] trash bag {equipped.Value} refused to insert {target.Value}");
                 RecordFailure(owner, blackboard, target.Value);
                 blackboard.Claims.ReleaseClaim(target.Value);
                 inventory.CurrentToolTarget = null;
                 return BehaviorStatus.Failure;
             }
 
-            sawmill.Debug($"[UseItem] inserted {target.Value} into {equipped.Value}");
         }
         else if (blackboard.EntityManager.TryGetComponent<LightReplacerComponent>(equipped.Value, out _))
         {
             // Light fixtures are wall-mounted, not floor items, so skip the floor-only check.
             var lightReplacer = blackboard.EntityManager.System<Content.Server.Light.EntitySystems.LightReplacerSystem>();
 
-            sawmill.Debug($"[UseItem] replacing bulb in {target.Value} with {equipped.Value}");
-
             if (blackboard.EntityManager.TryGetComponent<PoweredLightComponent>(target.Value, out var fixture) &&
                 blackboard.EntityManager.System<SharedPoweredLightSystem>().GetBulb(target.Value, fixture) is { } fixtureBulb &&
                 blackboard.EntityManager.TryGetComponent<LightBulbComponent>(fixtureBulb, out var fixtureBulbComp))
             {
-                sawmill.Debug($"[UseItem] fixture bulb {fixtureBulb} state: {fixtureBulbComp.State}");
-
                 // Another source already fixed the light, or our own tree already replaced it.
                 // Treat the target as resolved rather than failing and looping on it.
                 if (fixtureBulbComp.State == LightBulbState.Normal)
                 {
-                    sawmill.Debug($"[UseItem] fixture {target.Value} already has a normal bulb; treating as resolved");
                     blackboard.Claims.ReleaseClaim(target.Value);
                     return BehaviorStatus.Success;
                 }
@@ -428,20 +374,11 @@ public sealed class UseItemAction : IBehaviorNode
 
             if (lightReplacer.TryReplaceBulb(equipped.Value, target.Value, owner))
             {
-                sawmill.Debug($"[UseItem] replaced bulb in {target.Value}");
                 blackboard.Claims.ReleaseClaim(target.Value);
                 // Do not clear CurrentToolTarget here; SelectDirtyTarget will drop fixed fixtures once
                 // IsStillDirtyTarget reports they no longer need a bulb.
                 return BehaviorStatus.Success;
             }
-
-            if (blackboard.EntityManager.TryGetComponent<LightReplacerComponent>(equipped.Value, out var replacer) &&
-                blackboard.EntityManager.TryGetComponent<PoweredLightComponent>(target.Value, out var lightFixture))
-            {
-                sawmill.Warning($"[UseItem] could not replace bulb in {target.Value} (fixture type: {lightFixture.BulbType}, bulbs in replacer: {replacer.InsertedBulbs.ContainedEntities.Count})");
-            }
-            else
-                sawmill.Warning($"[UseItem] could not replace bulb in {target.Value} (no light replacer or fixture component)");
 
             RecordFailure(owner, blackboard, target.Value);
             blackboard.Claims.ReleaseClaim(target.Value);
@@ -460,7 +397,6 @@ public sealed class UseItemAction : IBehaviorNode
         var equippedProto = blackboard.EntityManager.TryGetComponent<MetaDataComponent>(equipped.Value, out var meta)
             ? meta.EntityPrototype?.ID ?? "?"
             : "?";
-        sawmill.Debug($"[UseItem] target {target.Value} handled with {equipped.Value} ({equippedProto}); success");
         blackboard.Claims.ReleaseClaim(target.Value);
         // Leave CurrentToolTarget set; SelectDirtyTarget will detect the item is no longer on the
         // floor via IsValidFloorTarget and pick a new target on the next tick.
@@ -546,23 +482,18 @@ public sealed class UseItemOnTileAction : IBehaviorNode
     /// <inheritdoc />
     public BehaviorStatus Tick(EntityUid owner, AndroidBlackboard blackboard, float frameTime)
     {
-        var sawmill = blackboard.Log;
-
         if (blackboard.EntityManager.Deleted(owner))
         {
-            sawmill.Warning("[UseItemOnTile] owner deleted");
             return BehaviorStatus.Failure;
         }
 
         if (!blackboard.EntityManager.TryGetComponent<AndroidMemoryComponent>(owner, out var memory))
         {
-            sawmill.Warning("[UseItemOnTile] no memory");
             return BehaviorStatus.Failure;
         }
 
         if (!memory.CurrentDirtyTile.HasValue)
         {
-            sawmill.Debug("[UseItemOnTile] no current dirty tile");
             return BehaviorStatus.Failure;
         }
 
@@ -570,25 +501,20 @@ public sealed class UseItemOnTileAction : IBehaviorNode
 
         if (!tile.IsValid(blackboard.EntityManager))
         {
-            sawmill.Debug("[UseItemOnTile] tile coordinates are no longer valid");
             memory.CurrentDirtyTile = null;
             return BehaviorStatus.Failure;
         }
 
         if (!blackboard.EntityManager.TryGetComponent<AndroidInventoryComponent>(owner, out var inventory))
         {
-            sawmill.Warning("[UseItemOnTile] no inventory");
             return BehaviorStatus.Failure;
         }
 
         var invSys = blackboard.EntityManager.System<AndroidInventorySystem>();
         var equipped = inventory.EquippedItem;
 
-        sawmill.Debug($"[UseItemOnTile] equipped={equipped.ToString()} tile={tile.Position}");
-
         if (!equipped.HasValue || blackboard.EntityManager.Deleted(equipped.Value))
         {
-            sawmill.Warning("[UseItemOnTile] no equipped item");
             memory.CurrentDirtyTile = null;
             return BehaviorStatus.Failure;
         }
@@ -604,7 +530,6 @@ public sealed class UseItemOnTileAction : IBehaviorNode
 
         if (!interaction.InRangeUnobstructed(owner, tile, SharedInteractionSystem.InteractionRange))
         {
-            sawmill.Debug($"[UseItemOnTile] tile {tile.Position} is not in interaction range");
             RecordFailure(owner, blackboard, memory, tile);
             return BehaviorStatus.Failure;
         }
@@ -614,17 +539,14 @@ public sealed class UseItemOnTileAction : IBehaviorNode
         {
             if (invSys.IsToolDoAfterRunning(owner, inventory, out _))
             {
-                sawmill.Debug("[UseItemOnTile] waiting for tool do-after");
                 return BehaviorStatus.Running;
             }
 
             var ev = new AfterInteractEvent(owner, equipped.Value, null, tile, true);
             blackboard.EntityManager.EventBus.RaiseLocalEvent(equipped.Value, ev, false);
-            sawmill.Debug($"[UseItemOnTile] scrubbed tile {tile.Position}; handled={ev.Handled}");
 
             if (ev.Handled && invSys.IsToolDoAfterRunning(owner, inventory, out _))
             {
-                sawmill.Debug("[UseItemOnTile] tool do-after started; running");
                 return BehaviorStatus.Running;
             }
 
@@ -640,7 +562,6 @@ public sealed class UseItemOnTileAction : IBehaviorNode
             var spraySystem = blackboard.EntityManager.System<SharedSpraySystem>();
             var mapCoords = blackboard.Transform.ToMapCoordinates(tile);
             spraySystem.Spray(new Entity<SprayComponent>(equipped.Value, spray), mapCoords, owner);
-            sawmill.Debug($"[UseItemOnTile] sprayed tile {tile.Position} with {equipped.Value}");
 
             memory.CurrentDirtyTile = null;
             memory.KnownDirtyTiles.Remove(tile);
@@ -648,7 +569,6 @@ public sealed class UseItemOnTileAction : IBehaviorNode
         }
 
         // Mops can only interact with puddles, not decals.
-        sawmill.Warning($"[UseItemOnTile] equipped item {equipped.Value} cannot scrub tiles");
         memory.CurrentDirtyTile = null;
         return BehaviorStatus.Failure;
     }

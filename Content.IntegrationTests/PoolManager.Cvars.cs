@@ -2,6 +2,7 @@
 
 #nullable enable
 using Content.Goobstation.Common.CCVar;
+using Content.Shared._Harvest.CCVar;
 using Content.Shared.CCVar;
 
 namespace Content.IntegrationTests;
@@ -40,6 +41,7 @@ public static partial class PoolManager
         (CCVars.MovementMobPushing.Name, "false"),
         (CCVars.LavalandEnabled.Name, "false"), // Lavaland Change
         (GoobCVars.DisablePathfinding.Name, "true"), // Goobstation
+        (HarvestCVars.PathfindingTickBudgetMs.Name, "1000"), // Harvest: paths take as many ticks on a loaded machine
         (GoobCVars.InteractionParticlesEnabled.Name, "false"), // Goobstation
     };
 }

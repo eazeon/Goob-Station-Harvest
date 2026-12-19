@@ -9,7 +9,6 @@ using Content.Server._Harvest.AndroidNpc.Systems;
 using Content.Shared.Interaction;
 using Content.Shared.Timing;
 using Robust.Shared.GameObjects;
-using Robust.Shared.Log;
 
 namespace Content.Server._Harvest.AndroidNpc.BehaviorTree.Actions;
 
@@ -43,12 +42,9 @@ public sealed class WringMopAction : IBehaviorNode
         // EXECUTE
         if (!inventorySystem.TryWringMop(owner, inventory))
         {
-            blackboard.Log.Debug("[WringMop] could not wring the mop out into the bucket");
             blackboard.SetBranchCooldown("WringMop");
             return BehaviorStatus.Failure;
         }
-
-        blackboard.Log.Debug("[WringMop] rinsed the mop in the bucket");
 
         // POST-VALIDATION
         // Keep running until the mop actually holds enough water to clean with again.
@@ -114,13 +110,11 @@ public sealed class SelectServiceStationAction : IBehaviorNode
             inventory.ServiceKind = AndroidServiceKind.None;
             var branch = _kind == AndroidServiceKind.Bucket ? "Bucket" : "Trash";
             blackboard.SetBranchCooldown(branch);
-            blackboard.Log.Debug($"[SelectServiceStation] no station found for {_kind}");
             return BehaviorStatus.Failure;
         }
 
         inventory.ServiceTarget = station;
         inventory.ServiceKind = _kind;
-        blackboard.Log.Debug($"[SelectServiceStation] heading to {station} for {_kind}");
 
         return BehaviorStatus.Success;
     }
@@ -145,8 +139,6 @@ public sealed class ServiceBucketAction : IBehaviorNode
     /// <inheritdoc />
     public BehaviorStatus Tick(EntityUid owner, AndroidBlackboard blackboard, float frameTime)
     {
-        var sawmill = blackboard.Log;
-
         // PRE-VALIDATION
         if (blackboard.EntityManager.Deleted(owner))
             return BehaviorStatus.Failure;
@@ -165,7 +157,6 @@ public sealed class ServiceBucketAction : IBehaviorNode
         var interaction = blackboard.EntityManager.System<SharedInteractionSystem>();
         if (!interaction.InRangeUnobstructed(owner, station, SharedInteractionSystem.InteractionRange))
         {
-            sawmill.Debug($"[ServiceBucket] {station} is not in interaction range");
             return BehaviorStatus.Failure;
         }
 
@@ -173,13 +164,10 @@ public sealed class ServiceBucketAction : IBehaviorNode
         if (!inventorySystem.TryServiceBucket(owner, inventory, station))
         {
             // This station cannot help after all; forget it so a different one is chosen next tick.
-            sawmill.Debug($"[ServiceBucket] {station} could not service the bucket");
             blackboard.SetBranchCooldown("Bucket");
             ClearService(inventory);
             return BehaviorStatus.Failure;
         }
-
-        sawmill.Debug($"[ServiceBucket] serviced the bucket at {station}");
 
         // POST-VALIDATION
         if (inventorySystem.BucketNeedsService(owner, inventory))
@@ -207,8 +195,6 @@ public sealed class DumpTrashAction : IBehaviorNode
     /// <inheritdoc />
     public BehaviorStatus Tick(EntityUid owner, AndroidBlackboard blackboard, float frameTime)
     {
-        var sawmill = blackboard.Log;
-
         // PRE-VALIDATION
         if (blackboard.EntityManager.Deleted(owner))
             return BehaviorStatus.Failure;
@@ -227,7 +213,6 @@ public sealed class DumpTrashAction : IBehaviorNode
         var interaction = blackboard.EntityManager.System<SharedInteractionSystem>();
         if (!interaction.InRangeUnobstructed(owner, disposal, SharedInteractionSystem.InteractionRange))
         {
-            sawmill.Debug($"[DumpTrash] {disposal} is not in interaction range");
             return BehaviorStatus.Failure;
         }
 
@@ -235,13 +220,10 @@ public sealed class DumpTrashAction : IBehaviorNode
         if (!inventorySystem.TryDumpTrashBag(owner, inventory, disposal))
         {
             // The unit refused the trash (full, unpowered, unanchored); try somewhere else.
-            sawmill.Debug($"[DumpTrash] {disposal} did not take the trash");
             blackboard.SetBranchCooldown("Trash");
             ClearService(inventory);
             return BehaviorStatus.Failure;
         }
-
-        sawmill.Debug($"[DumpTrash] emptied the trash bag into {disposal}");
 
         ClearService(inventory);
         return BehaviorStatus.Success;
@@ -295,7 +277,6 @@ public sealed class RestockAtAction : IBehaviorNode
             PatrolAction.SetRandomPatrolNudge(owner, blackboard, clearVisited: true);
         }
 
-        blackboard.Log.Debug($"[RestockAt] result={result}");
         return result;
     }
 }

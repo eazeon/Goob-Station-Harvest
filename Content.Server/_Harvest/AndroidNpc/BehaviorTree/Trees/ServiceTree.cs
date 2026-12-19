@@ -45,7 +45,7 @@ public static class ServiceTree
         {
             new ConditionNode(UpdateTendSpot),
             new MoveToAction((owner, bb) => bb.EntityManager.GetComponent<AndroidComponent>(owner).TendSpot, 0.4f,
-                (owner, bb) => bb.EntityManager.GetComponent<AndroidComponent>(owner).TendSpot = null)
+                (owner, bb) => bb.EntityManager.GetComponent<AndroidComponent>(owner).TendSpot = null) { NeverClimbs = true }
         };
     }
 

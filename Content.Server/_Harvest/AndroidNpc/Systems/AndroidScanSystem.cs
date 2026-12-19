@@ -8,7 +8,6 @@ using Content.Server.Decals;
 using Content.Shared.Fluids;
 using Content.Shared.Interaction;
 using Robust.Shared.GameObjects;
-using Robust.Shared.Log;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Timing;
 
@@ -26,9 +25,7 @@ public sealed class AndroidScanSystem : EntitySystem
     [Dependency] private readonly SharedInteractionSystem _interaction = default!;
     [Dependency] private readonly IPrototypeManager _prototypeManager = default!;
     [Dependency] private readonly IGameTiming _timing = default!;
-    [Dependency] private readonly ILogManager _logManager = default!;
 
-    private ISawmill _sawmill = default!;
     private TileScanHelper _scanHelper = default!;
 
     /// <summary>
@@ -40,7 +37,6 @@ public sealed class AndroidScanSystem : EntitySystem
     {
         base.Initialize();
         _scanHelper = new TileScanHelper(_entityManager, _lookup, _transform, _puddle, _interaction, EntityManager.System<DecalSystem>());
-        _sawmill = _logManager.GetSawmill("AndroidNpc");
     }
 
     public override void Update(float frameTime)
@@ -49,7 +45,6 @@ public sealed class AndroidScanSystem : EntitySystem
 
         var query = EntityQueryEnumerator<AndroidComponent, AndroidMemoryComponent, AndroidIdentityComponent>();
         var config = _prototypeManager.AndroidConfig();
-        var scanned = 0;
 
         while (query.MoveNext(out var uid, out var android, out var memory, out _))
         {
@@ -77,14 +72,8 @@ public sealed class AndroidScanSystem : EntitySystem
             memory.KnownDirtyTiles.Clear();
             memory.KnownDirtyTiles.AddRange(dirtyTiles);
 
-            scanned++;
-            _sawmill.Debug($"[Scan] {uid}: found {found.Count} dirty targets, {dirtyTiles.Count} dirty tiles");
-
             // One scan per tick: androids due at the same time are spread over the next ticks.
             break;
         }
-
-        if (scanned > 0)
-            _sawmill.Debug($"AndroidScanSystem.Update: scanned {scanned} androids");
     }
 }

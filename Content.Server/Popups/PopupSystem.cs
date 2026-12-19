@@ -9,7 +9,7 @@ using Robust.Shared.Player;
 
 namespace Content.Server.Popups
 {
-    public sealed class PopupSystem : SharedPopupSystem
+    public sealed partial class PopupSystem : SharedPopupSystem // Harvest: partial
     {
         [Dependency] private readonly IPlayerManager _player = default!;
         [Dependency] private readonly IConfigurationManager _cfg = default!;
@@ -83,7 +83,7 @@ namespace Content.Server.Popups
 
         public override void PopupPredictedCoordinates(string? message, EntityCoordinates coordinates, EntityUid? recipient, PopupType type = PopupType.Small)
         {
-            if (message == null)
+            if (message == null || IsAndroid(recipient)) // Harvest
                 return;
 
             var mapPos = _transform.ToMapCoordinates(coordinates);
@@ -145,7 +145,7 @@ namespace Content.Server.Popups
 
         public override void PopupPredicted(string? message, EntityUid uid, EntityUid? recipient, PopupType type = PopupType.Small)
         {
-            if (message == null)
+            if (message == null || IsAndroid(recipient)) // Harvest
                 return;
 
             if (recipient != null)
@@ -163,7 +163,7 @@ namespace Content.Server.Popups
 
         public override void PopupPredicted(string? message, EntityUid uid, EntityUid? recipient, Filter filter, bool recordReplay, PopupType type = PopupType.Small)
         {
-            if (message == null)
+            if (message == null || IsAndroid(recipient)) // Harvest
                 return;
 
             if (recipient != null)
@@ -177,6 +177,12 @@ namespace Content.Server.Popups
 
         public override void PopupPredicted(string? recipientMessage, string? othersMessage, EntityUid uid, EntityUid? recipient, PopupType type = PopupType.Small)
         {
+            if (IsAndroid(recipient)) // Harvest
+            {
+                PopupEntity(othersMessage, uid, type);
+                return;
+            }
+
             PopupPredicted(othersMessage, uid, recipient, type);
         }
     }

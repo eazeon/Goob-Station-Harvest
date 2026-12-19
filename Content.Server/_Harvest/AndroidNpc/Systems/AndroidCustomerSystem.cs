@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 
+using System.Linq;
 using Content.Server._Harvest.AndroidNpc.Components;
 using Content.Server._Harvest.AndroidNpc.Utilities;
 using Content.Shared._Harvest.AndroidNpc;
@@ -187,7 +188,7 @@ public sealed class AndroidCustomerSystem : EntitySystem
     }
 
     /// <summary>
-    /// Looks for a matching drink/food within <see cref="ScanRadius"/> of the android and, if
+    /// Looks for a drink/food of the venue's menu within <see cref="ScanRadius"/> of the android and, if
     /// found, starts eating/drinking it. Items already held by someone else (in a hand, bag, etc.)
     /// are not picked up on - the item needs to be left out where the android can see it.
     /// </summary>
@@ -197,6 +198,7 @@ public sealed class AndroidCustomerSystem : EntitySystem
             return;
 
         var wantsDrink = order.Venue == AndroidBreakVenue.Bar;
+        var menu = _service.Menu(wantsDrink ? AndroidJob.Bartender : AndroidJob.Cook).Items;
         var androidPos = _transform.GetWorldPosition(xform);
 
         EntityUid? found = null;
@@ -227,6 +229,10 @@ public sealed class AndroidCustomerSystem : EntitySystem
                 continue;
 
             if (_ingestion.IsEmpty((ent, edible)))
+                continue;
+
+            // Only what the venue serves: a mouse the janitor dropped or raw meat is edible too, and made it vomit.
+            if (MetaData(ent).EntityPrototype is not { } proto || !menu.Any(m => m.Item == proto.ID))
                 continue;
 
             if (!TryComp<TransformComponent>(ent, out var itemXform))

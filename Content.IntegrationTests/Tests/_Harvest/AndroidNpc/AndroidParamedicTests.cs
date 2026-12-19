@@ -216,6 +216,89 @@ public sealed class AndroidParamedicTests
         await server.WaitRunTicks(25);
     }
 
+    /// <summary>
+    /// A critical patient the paramedic cannot reach (here on a separate patch of floor) is given up and left alone
+    /// for a while: it must not keep the paramedic from a patient it can reach.
+    /// </summary>
+    [Test]
+    public async Task Paramedic_GivesUpAnUnreachablePatientForAReachableOne()
+    {
+        var pair = await AndroidTestPool.GetServerClient();
+        var server = pair.Server;
+        var sEnt = server.EntMan;
+        var map = await pair.CreateTestMap();
+        await BuildHall(server, map, 30);
+        EntityUid medic = default, unreachable = default, reachable = default;
+
+        await server.WaitAssertion(() =>
+        {
+            var tile = new Tile(map.Tile.Tile.TypeId);
+            sEnt.System<SharedMapSystem>().SetTiles(map.Grid,
+                Enumerable.Range(8, 2).SelectMany(x => Enumerable.Range(4, 2).Select(y => (new Vector2i(x, y), tile))).ToList());
+        });
+        await server.WaitRunTicks(25);
+
+        await server.WaitAssertion(() =>
+        {
+            unreachable = sEnt.SpawnEntity("MobHuman", new EntityCoordinates(map.Grid.Owner, 8.5f, 4.5f));
+            Hurt(server, unreachable, 120);
+            reachable = sEnt.SpawnEntity("MobHuman", new EntityCoordinates(map.Grid.Owner, 26.5f, 0.5f));
+            WearSensors(server, reachable);
+            Hurt(server, reachable, 120);
+            medic = sEnt.SpawnEntity("MobAndroidParamedic", new EntityCoordinates(map.Grid.Owner, 6.5f, 0.5f));
+        });
+        // The nearest critical patient comes first; it is given up as soon as no path reaches it.
+        var injected = false;
+        for (var i = 0; i < 60 && !injected; i++)
+        {
+            await server.WaitRunTicks(30);
+            await server.WaitAssertion(() => injected = sEnt.GetComponent<AndroidMedicComponent>(medic).InjectedAt.ContainsKey(reachable));
+        }
+
+        await server.WaitAssertion(() =>
+        {
+            var comp = sEnt.GetComponent<AndroidMedicComponent>(medic);
+            Assert.That(injected, Is.True, $"The reachable patient was given epinephrine; patient {comp.Patient}, said: {string.Join(" | ", sEnt.GetComponent<AndroidComponent>(medic).RecentLines)}");
+            Assert.That(comp.UnreachablePatients.ContainsKey(unreachable), Is.True, "The unreachable one is remembered");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task Paramedic_ReachingAPatientForgetsAnEarlierFailedPath()
+    {
+        var pair = await AndroidTestPool.GetServerClient();
+        var server = pair.Server;
+        var sEnt = server.EntMan;
+        var map = await pair.CreateTestMap();
+        await BuildHall(server, map, 10);
+        EntityUid medic = default, patient = default;
+
+        await server.WaitAssertion(() =>
+        {
+            patient = sEnt.SpawnEntity("MobHuman", new EntityCoordinates(map.Grid.Owner, 5.5f, 0.5f));
+            Hurt(server, patient, 120);
+            medic = sEnt.SpawnEntity("MobAndroidParamedic", new EntityCoordinates(map.Grid.Owner, 2.5f, 0.5f));
+            sEnt.GetComponent<AndroidMedicComponent>(medic).NoPathPatient = patient;
+        });
+
+        var injected = false;
+        for (var i = 0; i < 30 && !injected; i++)
+        {
+            await server.WaitRunTicks(30);
+            await server.WaitAssertion(() => injected = sEnt.GetComponent<AndroidMedicComponent>(medic).InjectedAt.ContainsKey(patient));
+        }
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(injected, Is.True, "The paramedic reached the patient");
+            Assert.That(sEnt.GetComponent<AndroidMedicComponent>(medic).NoPathPatient, Is.Null, "Only failures in a row count");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
     [Test]
     public async Task Paramedic_GoesToCriticalCrewAnywhereButLeavesTheMorgueAlone()
     {

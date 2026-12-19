@@ -118,7 +118,7 @@ public sealed class RetrieveSignAction : IBehaviorNode
                 return null;
 
             return blackboard.EntityManager.GetComponentOrNull<TransformComponent>(sign)?.Coordinates;
-        }, 0.5f);
+        }, 0.5f) { NeverClimbs = true };
     }
 
     /// <inheritdoc />

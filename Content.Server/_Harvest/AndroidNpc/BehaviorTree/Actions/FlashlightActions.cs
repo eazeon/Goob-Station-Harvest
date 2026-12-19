@@ -14,7 +14,6 @@ using Content.Shared.Power.EntitySystems;
 using Content.Shared.PowerCell.Components;
 using Content.Shared.PowerCell;
 using Robust.Shared.GameObjects;
-using Robust.Shared.Log;
 
 namespace Content.Server._Harvest.AndroidNpc.BehaviorTree.Actions;
 
@@ -25,8 +24,6 @@ public sealed class UseFlashlightAction : IBehaviorNode
 {
     public BehaviorStatus Tick(EntityUid owner, AndroidBlackboard blackboard, float frameTime)
     {
-        var sawmill = blackboard.Log;
-
         if (!blackboard.EntityManager.TryGetComponent<AndroidInventoryComponent>(owner, out var inventory))
             return BehaviorStatus.Failure;
 
@@ -82,7 +79,6 @@ public sealed class UseFlashlightAction : IBehaviorNode
         // The flashlight is a temporary side tool; restore the previously equipped work item
         // in the blackboard so the next work cycle knows what it was doing.
         inventory.EquippedItem = inventory.PreviousEquippedItem;
-        sawmill.Debug($"[UseFlashlight] toggled; restored equipped to {inventory.EquippedItem?.Id ?? 0}");
         return BehaviorStatus.Success;
     }
 }
@@ -95,8 +91,6 @@ public sealed class RechargeFlashlightAction : IBehaviorNode
 {
     public BehaviorStatus Tick(EntityUid owner, AndroidBlackboard blackboard, float frameTime)
     {
-        var sawmill = blackboard.Log;
-
         if (!blackboard.EntityManager.TryGetComponent<AndroidInventoryComponent>(owner, out var inventory))
             return BehaviorStatus.Failure;
 
@@ -137,7 +131,6 @@ public sealed class RechargeFlashlightAction : IBehaviorNode
                 {
                     if (!inventorySystem.Equip(owner, inventory, flashlight.Value))
                     {
-                        sawmill.Warning($"[RechargeFlashlight] could not equip flashlight {flashlight.Value}");
                         Fail(inventory, blackboard);
                         return BehaviorStatus.Failure;
                     }
@@ -152,14 +145,12 @@ public sealed class RechargeFlashlightAction : IBehaviorNode
                 // Eject the cell without requiring a free hand. It may land on the floor; the next stage picks it up.
                 if (!itemSlots.TryEject(flashlight.Value, slotComp.CellSlotId, null, out var cell))
                 {
-                    sawmill.Warning($"[RechargeFlashlight] failed to eject cell from {flashlight.Value}");
                     Fail(inventory, blackboard);
                     return BehaviorStatus.Failure;
                 }
 
                 inventory.FlashlightCell = cell;
                 inventory.FlashlightChargeStage = FlashlightChargeStage.CellInHand;
-                sawmill.Debug($"[RechargeFlashlight] ejected cell {cell.Value} from {flashlight.Value}");
                 return BehaviorStatus.Running;
 
             case FlashlightChargeStage.CellInHand:
@@ -175,7 +166,6 @@ public sealed class RechargeFlashlightAction : IBehaviorNode
                 {
                     if (!hands.TryPickupAnyHand(owner, cellInHand.Value))
                     {
-                        sawmill.Warning($"[RechargeFlashlight] could not pick up cell {cellInHand.Value}");
                         Fail(inventory, blackboard);
                         return BehaviorStatus.Failure;
                     }
@@ -184,20 +174,17 @@ public sealed class RechargeFlashlightAction : IBehaviorNode
                 var chargerComp = blackboard.EntityManager.GetComponent<Content.Shared.Power.Components.ChargerComponent>(charger.Value);
                 if (!itemSlots.TryInsert(charger.Value, chargerComp.SlotId, cellInHand.Value, owner))
                 {
-                    sawmill.Warning($"[RechargeFlashlight] could not insert cell into charger {charger.Value}");
                     Fail(inventory, blackboard);
                     return BehaviorStatus.Failure;
                 }
 
                 inventory.FlashlightChargeStage = FlashlightChargeStage.CellInCharger;
-                sawmill.Debug($"[RechargeFlashlight] inserted cell into charger {charger.Value}");
                 return BehaviorStatus.Running;
 
             case FlashlightChargeStage.CellInCharger:
                 var chargerComp2 = blackboard.EntityManager.GetComponent<Content.Shared.Power.Components.ChargerComponent>(charger.Value);
                 if (!itemSlots.TryGetSlot(charger.Value, chargerComp2.SlotId, out var slot) || slot.Item is not { } chargingCell)
                 {
-                    sawmill.Warning($"[RechargeFlashlight] cell disappeared from charger {charger.Value}");
                     Fail(inventory, blackboard);
                     return BehaviorStatus.Failure;
                 }
@@ -215,14 +202,12 @@ public sealed class RechargeFlashlightAction : IBehaviorNode
 
                 if (!itemSlots.TryEject(charger.Value, chargerComp2.SlotId, null, out var removedCell))
                 {
-                    sawmill.Warning($"[RechargeFlashlight] could not eject charged cell from {charger.Value}");
                     Fail(inventory, blackboard);
                     return BehaviorStatus.Failure;
                 }
 
                 inventory.FlashlightCell = removedCell;
                 inventory.FlashlightChargeStage = FlashlightChargeStage.CellRemoved;
-                sawmill.Debug($"[RechargeFlashlight] removed charged cell {removedCell.Value} from charger");
                 return BehaviorStatus.Running;
 
             case FlashlightChargeStage.CellRemoved:
@@ -237,7 +222,6 @@ public sealed class RechargeFlashlightAction : IBehaviorNode
                 {
                     if (!hands.TryPickupAnyHand(owner, cellToInsert.Value))
                     {
-                        sawmill.Warning($"[RechargeFlashlight] lost charged cell {cellToInsert.Value}");
                         Fail(inventory, blackboard);
                         return BehaviorStatus.Failure;
                     }
@@ -251,12 +235,10 @@ public sealed class RechargeFlashlightAction : IBehaviorNode
 
                 if (!itemSlots.TryInsert(flashlight.Value, flashlightSlot.CellSlotId, cellToInsert.Value, owner))
                 {
-                    sawmill.Warning($"[RechargeFlashlight] could not reinsert cell into flashlight {flashlight.Value}");
                     Fail(inventory, blackboard);
                     return BehaviorStatus.Failure;
                 }
 
-                sawmill.Debug($"[RechargeFlashlight] reinserted cell into flashlight {flashlight.Value}");
                 Reset(inventory);
                 return BehaviorStatus.Success;
 
