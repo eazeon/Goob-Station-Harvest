@@ -11,8 +11,9 @@ namespace Content.Server._Harvest.AndroidNpc.Components;
 /// One food or drink order taken by a service android.
 /// </summary>
 /// <param name="Language">Language the order was placed in; the android answers in it.</param>
-/// <param name="Substituted">The order was not understood and something else is prepared; the android already said so.</param>
-public sealed record AndroidServiceRequest(EntityUid Customer, string CustomerName, EntProtoId Item, string ItemName, float PrepSeconds, string Language, bool Substituted = false);
+/// <param name="Substituted">The order was not understood and something else is prepared.</param>
+/// <param name="Announced">The android already answered the order (a player's), so it does not announce it again when it starts.</param>
+public sealed record AndroidServiceRequest(EntityUid Customer, string CustomerName, EntProtoId Item, string ItemName, float PrepSeconds, string Language, bool Substituted = false, bool Announced = false);
 
 /// <summary>
 /// Order queue of a cook or bartender android.

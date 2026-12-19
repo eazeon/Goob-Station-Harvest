@@ -22,7 +22,8 @@
   unknownSpeakerName: "someone"
   spawnDelaySeconds: 0
   scanRadius: 20
-  scanIntervalTicks: 30
+  # Each cleaning android looks around every 2 s; scans of androids due together are spread one per tick.
+  scanIntervalTicks: 60
   blacklistTtlSeconds: 30
   blacklistThreshold: 3
   orderExpirySeconds: 300

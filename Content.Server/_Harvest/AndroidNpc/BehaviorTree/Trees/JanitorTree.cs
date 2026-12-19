@@ -565,7 +565,14 @@ public static class JanitorTree
         }
 
         var isOn = bb.EntityManager.TryGetComponent<PointLightComponent>(flashlight, out var light) && light.Enabled;
-        var ambient = ComputeAmbientIllumination(owner, ownerXform, flashlight, bb);
+        var now = bb.Timing.CurTime;
+        if (now - inventory.AmbientLightAt >= AmbientLightInterval)
+        {
+            inventory.AmbientLight = ComputeAmbientIllumination(owner, ownerXform, flashlight, bb);
+            inventory.AmbientLightAt = now;
+        }
+
+        var ambient = inventory.AmbientLight;
 
         return !isOn && ambient <= DarkThreshold || isOn && ambient >= BrightThreshold;
     }
@@ -573,6 +580,8 @@ public static class JanitorTree
     /// <summary>
     /// Sums the contribution of nearby active point lights, ignoring the flashlight and anything the android carries.
     /// </summary>
+    private static readonly TimeSpan AmbientLightInterval = TimeSpan.FromSeconds(2);
+
     private static float ComputeAmbientIllumination(EntityUid owner, TransformComponent ownerXform, EntityUid flashlight, AndroidBlackboard bb)
     {
         var ownerPos = bb.Transform.GetWorldPosition(ownerXform);

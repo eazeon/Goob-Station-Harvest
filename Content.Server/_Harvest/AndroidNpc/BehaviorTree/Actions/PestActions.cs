@@ -112,7 +112,6 @@ public sealed class SelectPestTargetAction : IBehaviorNode
 
         inventory.PestTarget = nearest;
         inventory.PestTargetSince = blackboard.Timing.CurTime;
-        blackboard.Log.Debug($"[Pest] selected target {nearest.Value}");
         return BehaviorStatus.Success;
     }
 
@@ -140,14 +139,13 @@ public sealed class SelectPestTargetAction : IBehaviorNode
 }
 
 /// <summary>
-/// Attacks the currently selected pest with a mop, or with bare hands if no mop is available.
-/// Sprays, rags and other janitorial tools are not used as weapons because they do not harm the pest.
+/// Attacks the currently selected pest with bare hands. Never with the mop: each hit with a wet mop spills it on the
+/// pest ("spills some of the mop onto the mouse") and makes a new mess.
 /// Returns Success once the pest is dead, in critical condition, or no longer valid.
 /// </summary>
 public sealed class AttackPestAction : IBehaviorNode
 {
     private const float AttackRange = 1.5f;
-    private static readonly ProtoId<TagPrototype> MopTag = "Mop";
 
     private static readonly TimeSpan AttackShoutInterval = TimeSpan.FromSeconds(3);
 
@@ -171,7 +169,6 @@ public sealed class AttackPestAction : IBehaviorNode
         // Keep PestTarget set so the post-attack branch can pull/dispose of the corpse.
         if (IsPestDeadOrInvalid(pest.Value, blackboard))
         {
-            blackboard.Log.Debug($"[Pest] target {pest.Value} is dead/invalid; attack finished");
             SetCombatMode(owner, blackboard, false);
             return BehaviorStatus.Success;
         }
@@ -198,80 +195,14 @@ public sealed class AttackPestAction : IBehaviorNode
         // Shout once per pest/cooldown so the android sounds aggressive without spamming every tick.
         TryPestAttackShout(owner, blackboard, pest.Value);
 
-        // Ensure we are attacking with a mop if one is available; otherwise use bare hands.
-        var invSys = blackboard.EntityManager.System<AndroidInventorySystem>();
-        var tagSystem = blackboard.EntityManager.System<TagSystem>();
-
-        var held = invSys.GetEquippedItem(owner);
-        if (!IsMopWeapon(held, blackboard, tagSystem))
+        if (!blackboard.EntityManager.TryGetComponent<MeleeWeaponComponent>(owner, out var fists))
         {
-            var mop = FindOwnedMop(owner, blackboard, tagSystem);
-            if (mop.HasValue)
-                invSys.Equip(owner, inventory, mop.Value);
+            SetCombatMode(owner, blackboard, false);
+            return BehaviorStatus.Failure;
         }
 
-        // Re-check the active hand after equipping.
-        held = invSys.GetEquippedItem(owner);
-
-        var meleeSys = blackboard.EntityManager.System<SharedMeleeWeaponSystem>();
-        EntityUid weaponUid;
-        MeleeWeaponComponent weapon;
-
-        if (IsMopWeapon(held, blackboard, tagSystem) &&
-            held.HasValue &&
-            blackboard.EntityManager.TryGetComponent<MeleeWeaponComponent>(held.Value, out var heldMelee))
-        {
-            weaponUid = held.Value;
-            weapon = heldMelee;
-        }
-        else
-        {
-            // No usable mop; punch the pest with bare hands.
-            if (!blackboard.EntityManager.TryGetComponent<MeleeWeaponComponent>(owner, out var ownerMelee))
-            {
-                blackboard.Log.Warning($"[Pest] {owner} has no unarmed attack");
-                SetCombatMode(owner, blackboard, false);
-                return BehaviorStatus.Failure;
-            }
-
-            weaponUid = owner;
-            weapon = ownerMelee;
-        }
-
-        meleeSys.AttemptLightAttack(owner, weaponUid, weapon, pest.Value);
+        blackboard.EntityManager.System<SharedMeleeWeaponSystem>().AttemptLightAttack(owner, owner, fists, pest.Value);
         return BehaviorStatus.Running;
-    }
-
-    private static bool IsMopWeapon(EntityUid? item, AndroidBlackboard blackboard, TagSystem tagSystem)
-    {
-        if (!item.HasValue || !blackboard.EntityManager.EntityExists(item.Value))
-            return false;
-
-        if (!tagSystem.HasTag(item.Value, MopTag))
-            return false;
-
-        if (!blackboard.EntityManager.TryGetComponent<MeleeWeaponComponent>(item.Value, out var melee))
-            return false;
-
-        if (melee.MustBeEquippedToUse)
-            return false;
-
-        // Rags and other harmless "mops" have no positive damage.
-        return melee.Damage.AnyPositive();
-    }
-
-    private static EntityUid? FindOwnedMop(EntityUid owner, AndroidBlackboard blackboard, TagSystem tagSystem)
-    {
-        if (!blackboard.EntityManager.TryGetComponent<AndroidInventoryComponent>(owner, out var inventory))
-            return null;
-
-        foreach (var item in inventory.OwnedItems)
-        {
-            if (IsMopWeapon(item, blackboard, tagSystem))
-                return item;
-        }
-
-        return null;
     }
 
     private static void SetCombatMode(EntityUid owner, AndroidBlackboard blackboard, bool enabled)
@@ -366,12 +297,10 @@ public sealed class StartPullPestAction : IBehaviorNode
         // without being blocked by its own attack cooldown.
         if (pulling.TryStartPull(owner, pest.Value, pullableComp: pullable, force: true))
         {
-            blackboard.Log.Debug($"[Pest] started pulling {pest.Value}");
             return BehaviorStatus.Success;
         }
 
         // Could not pull yet (e.g. no free hand, cooldown, interaction blocked). Wait and retry.
-        blackboard.Log.Debug($"[Pest] pull not started for {pest.Value}; retrying");
         return BehaviorStatus.Running;
     }
 }
@@ -430,13 +359,11 @@ public sealed class SelectKitchenDisposalTargetAction : IBehaviorNode
 
         if (!nearest.HasValue)
         {
-            blackboard.Log.Debug("[Pest] no kitchen appliance found to dump pest at");
             blackboard.SetBranchCooldown("Pest");
             return BehaviorStatus.Failure;
         }
 
         inventory.PestDisposalTarget = nearest;
-        blackboard.Log.Debug($"[Pest] selected kitchen disposal target {nearest.Value}");
         return BehaviorStatus.Success;
     }
 
@@ -527,7 +454,6 @@ public sealed class StopPullPestAction : IBehaviorNode
             blackboard.Claims.TryClaim(owner, deadPest, TimeSpan.FromSeconds(blackboard.Config.ClaimTtlSeconds));
             inventory.CurrentToolTarget = deadPest;
             inventory.ToolUseStarted = false;
-            blackboard.Log.Debug($"[Pest] converting dead pest {deadPest} into dirty target for pickup");
         }
 
         inventory.PestTarget = null;

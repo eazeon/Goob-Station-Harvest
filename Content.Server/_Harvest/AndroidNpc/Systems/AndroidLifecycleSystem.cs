@@ -61,7 +61,6 @@ public sealed class AndroidLifecycleSystem : EntitySystem
     {
         if (TerminatingOrDeleted(uid) || _prototypeManager.AndroidJobData(spawner.Job) is not { } job)
         {
-            Log.Warning($"No android job configured for {spawner.Job} on spawner {ToPrettyString(uid)}");
             return;
         }
 
@@ -69,8 +68,6 @@ public sealed class AndroidLifecycleSystem : EntitySystem
 
         if (spawner.PersonalSpace is { } space && TryComp<AndroidComponent>(spawned, out var android))
             android.PersonalSpace = space;
-
-        Log.Info($"Spawned android {ToPrettyString(spawned)} ({spawner.Job}) from spawner {ToPrettyString(uid)}");
 
         if (spawner.DeleteAfterSpawn)
             QueueDel(uid);
@@ -212,7 +209,6 @@ public sealed class AndroidLifecycleSystem : EntitySystem
 
                 var android = Spawn(job.EntityPrototype, coords);
                 total++;
-                Log.Info($"Spawned android {ToPrettyString(android)} to fill {stationJob} on {ToPrettyString(station)} ({players} players)");
             }
         }
     }
@@ -220,7 +216,7 @@ public sealed class AndroidLifecycleSystem : EntitySystem
     /// <summary>
     /// Sends the android to the nearest cryostorage; it is removed when it arrives or when the timeout runs out.
     /// </summary>
-    public void StartLeaving(Entity<AndroidComponent> android)
+    public void StartLeaving(Entity<AndroidComponent> android, string? line = null)
     {
         var config = _prototypeManager.AndroidConfig();
 
@@ -232,10 +228,10 @@ public sealed class AndroidLifecycleSystem : EntitySystem
         android.Comp.LeaveDeadline = _timing.CurTime + TimeSpan.FromSeconds(config.DespawnTimeoutSeconds);
         android.Comp.LeaveTarget = FindCryostorage(android);
 
-        if (_dialogue.LinesFor(android) is { } lines)
+        if (line != null)
+            _dialogue.Speak(android, line);
+        else if (_dialogue.LinesFor(android) is { } lines)
             _dialogue.SpeakRandom(android, lines.Despawn);
-
-        Log.Info($"Android {ToPrettyString(android)} is leaving for cryostorage");
     }
 
     /// <summary>

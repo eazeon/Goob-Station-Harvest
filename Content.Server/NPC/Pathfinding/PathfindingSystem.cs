@@ -62,7 +62,7 @@ namespace Content.Server.NPC.Pathfinding
         [ViewVariables]
         private readonly List<PathRequest> _pathRequests = new(PathTickLimit);
 
-        private static readonly TimeSpan PathTime = TimeSpan.FromMilliseconds(3);
+        private TimeSpan PathTime = TimeSpan.FromMilliseconds(3); // Harvest: harvest.pathfinding_tick_budget_ms
 
         /// <summary>
         /// How many paths we can process in a single tick.
@@ -94,6 +94,7 @@ namespace Content.Server.NPC.Pathfinding
 
             _playerManager.PlayerStatusChanged += OnPlayerChange;
             InitializeGoob(); // Goobstation
+            InitializeHarvest(); // Harvest
             InitializeGrid();
             SubscribeNetworkEvent<RequestPathfindingDebugMessage>(OnBreadcrumbs);
         }

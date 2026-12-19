@@ -259,7 +259,7 @@
       served:
       - "Voici votre {item}, {customer}. Bon appétit !"
       - "Commande prête : {item} pour {customer}."
-      - "{item}, tout droit sorti du grill."
+      - "Tout droit sorti du grill : {item}."
       unknownOrder:
       - "Je ne connais pas ce plat, je vous prépare plutôt : {item}."
       - "Ce n'est pas sur ma carte. Je vous fais {item} à la place."
@@ -370,7 +370,7 @@
       preparing:
       - "One {item}, coming up."
       - "Mixing your {item}, {customer}."
-      - "A {item}? Good choice."
+      - "{item}? Good choice."
       served:
       - "Here's your {item}, {customer}. Cheers!"
       - "One {item} for {customer}."
@@ -398,7 +398,7 @@
       served:
       - "Voici votre {item}, {customer}. Santé !"
       - "{item} pour {customer}."
-      - "{item}, servi. Profitez-en."
+      - "Et voilà : {item}. Profitez-en."
       unknownOrder:
       - "Je ne connais pas cette boisson, je vous sers plutôt : {item}."
       - "Ce n'est pas sur ma carte. Je vous prépare {item} à la place."
@@ -477,7 +477,7 @@
       - "Je m'occupe de vous, {patient}."
       treated:
       - "Voilà, {patient}. Ménagez-vous."
-      - "C'est réparé, {patient}."
+      - "Soins terminés, {patient}."
       - "Vous pouvez y aller, {patient}."
       stabilizing:
       - "Patient critique ! J'injecte de l'épinéphrine."

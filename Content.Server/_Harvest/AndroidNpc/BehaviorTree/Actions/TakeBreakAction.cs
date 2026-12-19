@@ -60,7 +60,8 @@ public sealed class TakeBreakAction : IBehaviorNode
                 : AnchorStandOffRange)
         {
             // Breaks may be across the station, so be patient while the navmesh builds long paths.
-            NoPathRetryWindow = 5.0f
+            NoPathRetryWindow = 5.0f,
+            NeverClimbs = true
         };
     }
 
@@ -251,7 +252,6 @@ public sealed class TakeBreakAction : IBehaviorNode
 
         return false;
     }
-
 
     private BehaviorStatus TickSitting(EntityUid owner, AndroidBlackboard blackboard, AndroidComponent android)
     {

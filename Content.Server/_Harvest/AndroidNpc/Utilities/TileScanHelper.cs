@@ -48,12 +48,10 @@ public sealed class TileScanHelper
     }
 
     /// <summary>
-    /// Finds puddles and tagged trash within the specified range.
+    /// Finds puddles, footprints and tagged trash the android can see within the specified range, nearest first.
+    /// Line of sight is the expensive check: it runs last, nearest candidate first, and stops after
+    /// <see cref="MaxTargets"/> targets, since the android only ever goes for the nearest ones.
     /// </summary>
-    /// <param name="owner">The android entity.</param>
-    /// <param name="range">Range in world units.</param>
-    /// <param name="trashTags">Tags to consider as trash.</param>
-    /// <returns>Sorted list of dirty target entities, nearest first.</returns>
     public List<EntityUid> FindDirtyTargets(EntityUid owner, float range, IReadOnlyList<string> trashTags)
     {
         var result = new List<EntityUid>();
@@ -63,105 +61,78 @@ public sealed class TileScanHelper
 
         var ownerGrid = ownerXform.GridUid ?? ownerXform.ParentUid;
         var worldPos = _transform.GetWorldPosition(ownerXform);
+        var candidates = new List<(EntityUid Uid, TransformComponent Xform, float Distance)>();
+        var seen = new HashSet<EntityUid> { owner };
 
-        // Puddles.
-        var puddles = _lookup.GetEntitiesInRange<PuddleComponent>(ownerXform.Coordinates, range);
-
-        foreach (var puddle in puddles)
+        void Add(EntityUid uid, TransformComponent xform)
         {
-            if (_entityManager.Deleted(puddle.Owner) || puddle.Owner == owner)
-                continue;
+            if (seen.Add(uid))
+                candidates.Add((uid, xform, (_transform.GetWorldPosition(xform) - worldPos).LengthSquared()));
+        }
 
-            if (!_entityManager.TryGetComponent<TransformComponent>(puddle.Owner, out var puddleXform))
+        var drains = ActiveDrains(ownerGrid);
+        foreach (var puddle in _lookup.GetEntitiesInRange<PuddleComponent>(ownerXform.Coordinates, range, LookupFlags.Uncontained))
+        {
+            if (!_entityManager.TryGetComponent<TransformComponent>(puddle.Owner, out var xform) ||
+                !IsOnFloorGrid(xform, ownerGrid) ||
+                drains.Exists(d => (d - _transform.GetWorldPosition(xform)).Length() <= DrainAvoidanceRange))
+            {
                 continue;
-
-            if (!IsOnFloorGrid(puddleXform, ownerGrid))
-                continue;
-
-            if (IsNearActiveDrain(puddleXform))
-                continue;
+            }
 
             // Puddles that are already just water will evaporate on their own; ignore them.
             if (puddle.Comp.Solution is { } soln)
             {
                 var solution = soln.Comp.Solution;
-                var absorbentReagents = _puddle.GetAbsorbentReagents(solution);
-                var waterVolume = solution.GetTotalPrototypeQuantity(absorbentReagents);
-                if (waterVolume >= solution.Volume)
+                if (solution.GetTotalPrototypeQuantity(_puddle.GetAbsorbentReagents(solution)) >= solution.Volume)
                     continue;
             }
 
-            // Line of sight is the expensive check, so it comes last.
-            if (!CanSee(owner, puddleXform, range))
-                continue;
-
-            result.Add(puddle.Owner);
+            Add(puddle.Owner, xform);
         }
 
-        // Footprints and other washable floor grime.
-        var footprints = _lookup.GetEntitiesInRange<FootprintComponent>(ownerXform.Coordinates, range);
-        foreach (var footprint in footprints)
+        foreach (var footprint in _lookup.GetEntitiesInRange<FootprintComponent>(ownerXform.Coordinates, range, LookupFlags.Uncontained))
         {
-            if (_entityManager.Deleted(footprint.Owner) || footprint.Owner == owner)
-                continue;
-
-            if (!_entityManager.TryGetComponent<TransformComponent>(footprint.Owner, out var footprintXform))
-                continue;
-
-            if (!IsOnFloorGrid(footprintXform, ownerGrid))
-                continue;
-
-            if (!CanSee(owner, footprintXform, range))
-                continue;
-
-            if (!result.Contains(footprint.Owner))
-                result.Add(footprint.Owner);
+            if (_entityManager.TryGetComponent<TransformComponent>(footprint.Owner, out var xform) && IsOnFloorGrid(xform, ownerGrid))
+                Add(footprint.Owner, xform);
         }
 
-        // Tagged trash.
         if (trashTags.Count > 0)
         {
             var tagSystem = _entityManager.System<TagSystem>();
-            var nearby = _lookup.GetEntitiesInRange<ItemComponent>(ownerXform.Coordinates, range);
-
-            foreach (var item in nearby)
+            foreach (var item in _lookup.GetEntitiesInRange<ItemComponent>(ownerXform.Coordinates, range, LookupFlags.Dynamic | LookupFlags.Sundries | LookupFlags.Approximate))
             {
-                if (_entityManager.Deleted(item.Owner) || item.Owner == owner)
-                    continue;
-
-                if (!_entityManager.TryGetComponent<TagComponent>(item.Owner, out var tagComp))
-                    continue;
-
-                if (!trashTags.Any(tag => tagSystem.HasTag(tagComp, tag)))
-                    continue;
-
-                if (!_entityManager.TryGetComponent<TransformComponent>(item.Owner, out var itemXform))
-                    continue;
-
-                if (!IsOnFloorGrid(itemXform, ownerGrid))
-                    continue;
-
                 // Unbroken bowls and similar reusable reagent containers are tagged as trash
                 // by the kitchen recipes, but they should not be thrown away.
-                if (IsReusableDish(item.Owner) || result.Contains(item.Owner))
+                if (!_entityManager.TryGetComponent<TagComponent>(item.Owner, out var tagComp) ||
+                    !trashTags.Any(tag => tagSystem.HasTag(tagComp, tag)) ||
+                    !_entityManager.TryGetComponent<TransformComponent>(item.Owner, out var xform) ||
+                    !IsOnFloorGrid(xform, ownerGrid) ||
+                    IsReusableDish(item.Owner))
+                {
                     continue;
+                }
 
-                if (!CanSee(owner, itemXform, range))
-                    continue;
-
-                result.Add(item.Owner);
+                Add(item.Owner, xform);
             }
         }
 
-        return result
-            .OrderBy(e => _entityManager.TryGetComponent<TransformComponent>(e, out var xform)
-                ? (_transform.GetWorldPosition(xform) - worldPos).LengthSquared()
-                : float.MaxValue)
-            .ToList();
+        candidates.Sort((a, b) => a.Distance.CompareTo(b.Distance));
+        foreach (var (uid, xform, _) in candidates)
+        {
+            if (!CanSee(owner, xform, range))
+                continue;
+
+            result.Add(uid);
+            if (result.Count >= MaxTargets)
+                break;
+        }
+
+        return result;
     }
 
     /// <summary>
-    /// Finds floor tiles with cleanable decals within the specified range.
+    /// Finds floor tiles with cleanable decals the android can see within the specified range, nearest first.
     /// </summary>
     public List<EntityCoordinates> FindDirtyTiles(EntityUid owner, float range)
     {
@@ -201,8 +172,14 @@ public sealed class TileScanHelper
             result.Add(new EntityCoordinates(gridUid, tileLocal));
         }
 
-        // Tiles are in grid-local coordinates, like the owner position used for the bounds.
-        return result.OrderBy(c => (c.Position - ownerLocal).LengthSquared()).ToList();
+        // Tiles are in grid-local coordinates, like the owner position used for the bounds. Only tiles in sight
+        // count: a mess behind a wall is often in a locked room, and every unreachable tile costs a path search
+        // through the whole station.
+        return result
+            .OrderBy(c => (c.Position - ownerLocal).LengthSquared())
+            .Where(c => _interaction.InRangeUnobstructed(owner, c, range))
+            .Take(MaxTargets)
+            .ToList();
     }
 
     /// <summary>
@@ -332,57 +309,41 @@ public sealed class TileScanHelper
             if (!_entityManager.TryGetComponent<TransformComponent>(light.Owner, out var lightXform))
                 continue;
 
-            // Ignore lights on other grids or that the android cannot actually see (e.g. through walls).
-            if (!IsOnFloorGrid(lightXform, ownerGrid))
-                continue;
-
-            if (!CanSee(owner, light.Owner, lightXform, range))
-                continue;
-
-            var bulbUid = _poweredLight.GetBulb(light.Owner, light.Comp);
-            if (bulbUid == null)
+            // Ignore working lights, lights on other grids and lights the android cannot see (e.g. through walls).
+            // Line of sight is the expensive check, so it comes last.
+            if (_poweredLight.GetBulb(light.Owner, light.Comp) is { } bulbUid &&
+                (!_entityManager.TryGetComponent<LightBulbComponent>(bulbUid, out var bulb) || bulb.State == LightBulbState.Normal))
             {
-                result.Add(light.Owner);
                 continue;
             }
 
-            if (_entityManager.TryGetComponent<LightBulbComponent>(bulbUid.Value, out var bulb) &&
-                bulb.State != LightBulbState.Normal)
-            {
+            if (IsOnFloorGrid(lightXform, ownerGrid) && CanSee(owner, light.Owner, lightXform, range))
                 result.Add(light.Owner);
-            }
         }
 
         return result;
     }
 
     /// <summary>
-    /// Active floor drains slowly absorb nearby puddles. Don’t waste effort mopping inside their
-    /// effective range.
+    /// Active floor drains slowly absorb nearby puddles. Don't waste effort mopping inside their effective range.
     /// </summary>
-    private bool IsNearActiveDrain(TransformComponent puddleXform)
+    private const float DrainAvoidanceRange = 2.5f;
+
+    /// <summary>
+    /// The nearest dirty targets an android remembers: it only ever goes for the nearest ones.
+    /// </summary>
+    public const int MaxTargets = 24;
+
+    private List<Vector2> ActiveDrains(EntityUid grid)
     {
-        const float drainAvoidanceRange = 2.5f;
-
-        var puddlePos = _transform.GetWorldPosition(puddleXform);
-
+        var result = new List<Vector2>();
         var query = _entityManager.EntityQueryEnumerator<DrainComponent, TransformComponent>();
-        while (query.MoveNext(out var _, out var drain, out var xform))
+        while (query.MoveNext(out _, out var drain, out var xform))
         {
-            if (!drain.AutoDrain)
-                continue;
-
-            if (!xform.Anchored)
-                continue;
-
-            if (xform.GridUid != puddleXform.GridUid)
-                continue;
-
-            var drainPos = _transform.GetWorldPosition(xform);
-            if ((drainPos - puddlePos).Length() <= drainAvoidanceRange)
-                return true;
+            if (drain.AutoDrain && xform.Anchored && xform.GridUid == grid)
+                result.Add(_transform.GetWorldPosition(xform));
         }
 
-        return false;
+        return result;
     }
 }

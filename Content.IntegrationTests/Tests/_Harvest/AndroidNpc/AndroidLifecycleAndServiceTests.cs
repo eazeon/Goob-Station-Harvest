@@ -11,7 +11,6 @@ using Content.Server._Harvest.AndroidNpc.Systems;
 using Content.Server._Harvest.AndroidNpc.Utilities;
 using Content.Shared.Mobs;
 using Content.Shared.Mobs.Components;
-using Content.Shared.Mobs.Systems;
 using Content.Shared.Speech;
 using NUnit.Framework;
 using Robust.Shared.Console;
@@ -151,6 +150,35 @@ public sealed class AndroidLifecycleAndServiceTests
             }
             Assert.That(served, Is.True, $"The bartender should have served the waiting android customer. {service}; requested={requested}; " +
                 $"customer@{xform.GetMapCoordinates(customer).Position} bartender@{xform.GetMapCoordinates(bartender).Position} status={sEnt.GetComponent<AndroidComponent>(bartender).Status}; items: {string.Join("; ", items)}");
+        });
+
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task AndroidCustomer_DoesNotEatAMouseLyingAround()
+    {
+        var (pair, map) = await Setup();
+        var server = pair.Server;
+        var sEnt = server.EntMan;
+        EntityUid customer = default;
+        EntityUid mouse = default;
+
+        await server.WaitAssertion(() =>
+        {
+            customer = sEnt.SpawnEntity("MobAndroidCook", map.GridCoords);
+            mouse = sEnt.SpawnEntity("MobMouse", map.GridCoords.Offset(new Vector2(0.5f, 0)));
+        });
+
+        await server.WaitRunTicks(2);
+        await server.WaitAssertion(() => server.System<AndroidCustomerSystem>().StartOrder(customer, AndroidBreakVenue.Kitchen));
+        await server.WaitRunTicks(150);
+
+        await server.WaitAssertion(() =>
+        {
+            Assert.That(sEnt.TryGetComponent<AndroidCustomerOrderComponent>(customer, out var order) && order.ConsumingItem != null, Is.False,
+                "Only what the venue serves is eaten: raw mouse made androids vomit");
+            Assert.That(sEnt.Deleted(mouse), Is.False);
         });
 
         await pair.CleanReturnAsync();
@@ -383,7 +411,10 @@ public sealed class AndroidLifecycleAndServiceTests
         {
             sEnt.SpawnEntity("MobAndroidJanitor", map.GridCoords);
             mouse = sEnt.SpawnEntity("MobMouse", map.GridCoords.Offset(new Vector2(0.6f, 0)));
-            server.System<MobStateSystem>().ChangeMobState(mouse, MobState.Critical);
+            // Real damage: a state forced without any is undone by the first punch, and the mouse runs away.
+            var blunt = server.ResolveDependency<IPrototypeManager>().Index<Content.Shared.Damage.Prototypes.DamageTypePrototype>("Blunt");
+            server.System<Content.Shared.Damage.Systems.DamageableSystem>().TryChangeDamage(mouse, new Content.Shared.Damage.DamageSpecifier(blunt, 12), true);
+            Assert.That(sEnt.GetComponent<MobStateComponent>(mouse).CurrentState, Is.EqualTo(MobState.Critical));
         });
 
         await server.WaitRunTicks(600);
@@ -426,6 +457,34 @@ public sealed class AndroidLifecycleAndServiceTests
         await server.WaitRunTicks(300);
         await server.WaitAssertion(() =>
             Assert.That(sEnt.GetComponent<AndroidComponent>(android).Status, Is.Not.EqualTo(AndroidStatus.Fleeing), "Old damage alone does not keep it fleeing"));
+
+        await pair.CleanReturnAsync();
+    }
+
+    [Test]
+    public async Task BadlyDamaged_AndroidLeavesInsteadOfFleeingForever()
+    {
+        var (pair, map) = await Setup();
+        var server = pair.Server;
+        var sEnt = server.EntMan;
+        EntityUid android = default;
+
+        await server.WaitAssertion(() =>
+        {
+            android = sEnt.SpawnEntity("MobAndroidJanitor", map.GridCoords);
+        });
+
+        await server.WaitRunTicks(2);
+
+        await server.WaitAssertion(() =>
+        {
+            var blunt = server.ResolveDependency<IPrototypeManager>().Index<Content.Shared.Damage.Prototypes.DamageTypePrototype>("Blunt");
+            server.System<Content.Shared.Damage.Systems.DamageableSystem>().TryChangeDamage(android, new Content.Shared.Damage.DamageSpecifier(blunt, 60));
+        });
+
+        await server.WaitRunTicks(5);
+        await server.WaitAssertion(() =>
+            Assert.That(sEnt.GetComponent<AndroidComponent>(android).Status, Is.EqualTo(AndroidStatus.Leaving), "Nothing repairs it, so it goes to be replaced"));
 
         await pair.CleanReturnAsync();
     }

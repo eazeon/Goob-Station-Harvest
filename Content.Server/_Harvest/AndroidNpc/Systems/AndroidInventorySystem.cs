@@ -115,14 +115,25 @@ public sealed class AndroidInventorySystem : EntitySystem
         if (GetJobFor(owner) is not { RequiredLoadout.Count: > 0 } job)
             return false;
 
-        var missing = 0;
-        foreach (var (proto, required) in job.RequiredLoadout.GroupBy(p => p).Select(g => (g.Key, g.Count())))
+        var owned = new Dictionary<string, int>();
+        foreach (var item in inventory.OwnedItems.Concat(inventory.PlacedSigns))
         {
-            var owned = CountItemsOfPrototype(owner, inventory, proto);
-            if (owned == 0)
+            if (!_entityManager.Deleted(item) && MetaData(item).EntityPrototype?.ID is { } id)
+                owned[id] = owned.GetValueOrDefault(id) + 1;
+        }
+
+        var missing = 0;
+        foreach (var proto in job.RequiredLoadout)
+        {
+            // Missing a kind of item entirely always sends the android to resupply; otherwise each required copy
+            // uses up one owned item.
+            if (!owned.TryGetValue(proto, out var count))
                 return true;
 
-            missing += Math.Max(0, required - owned);
+            if (count > 0)
+                owned[proto] = count - 1;
+            else
+                missing++;
         }
 
         return missing > 0 && missing >= job.RequiredLoadout.Count * _prototypeManager.AndroidConfig().ResupplyThreshold;

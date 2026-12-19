@@ -34,6 +34,7 @@ public sealed class AndroidSafetySystem : EntitySystem
     [Dependency] private readonly IGameTiming _timing = default!;
     [Dependency] private readonly TagSystem _tag = default!;
     [Dependency] private readonly AndroidCombatSystem _combat = default!;
+    [Dependency] private readonly AndroidLifecycleSystem _lifecycle = default!;
 
     /// <summary>
     /// How long an android keeps fleeing after being hurt.
@@ -41,7 +42,7 @@ public sealed class AndroidSafetySystem : EntitySystem
     private static readonly TimeSpan HurtFleeTime = TimeSpan.FromSeconds(8);
 
     /// <summary>
-    /// Total damage above which the android stays away from danger until repaired.
+    /// Total damage above which a living android stops working and leaves for cryostorage to be replaced: nothing repairs it, so it would flee forever.
     /// </summary>
     private const float BadlyDamaged = 50f;
 
@@ -92,6 +93,13 @@ public sealed class AndroidSafetySystem : EntitySystem
                     continue;
             }
 
+            if (_entityManager.TryGetComponent<DamageableComponent>(uid, out var damageable) && damageable.TotalDamage.Float() > BadlyDamaged &&
+                _entityManager.TryGetComponent<MobStateComponent>(uid, out var state) && state.CurrentState == MobState.Alive)
+            {
+                _lifecycle.StartLeaving((uid, android), _prototypeManager.AndroidFeedback(config.Language).LeavingDamaged);
+                continue;
+            }
+
             if (IsInDanger(uid, android, config))
             {
                 // A hazard (fire, bad air, alert) is fled from where it was first felt.
@@ -114,11 +122,8 @@ public sealed class AndroidSafetySystem : EntitySystem
         if (_timing.CurTime < android.EmergencyUntil)
             return true;
 
-        // Just attacked, or badly damaged. Old scratches alone do not keep an android fleeing forever.
+        // Just attacked. Old scratches alone do not keep an android fleeing forever.
         if (_timing.CurTime - android.LastHurtAt < HurtFleeTime && android.LastHurtAt > TimeSpan.Zero)
-            return true;
-
-        if (_entityManager.TryGetComponent<DamageableComponent>(uid, out var damageable) && damageable.TotalDamage.Float() > BadlyDamaged)
             return true;
 
         if (_entityManager.TryGetComponent<MobThresholdsComponent>(uid, out var thresholds))

@@ -25,7 +25,7 @@ using Robust.Shared.Physics;
 namespace Content.Server._Harvest.AndroidNpc.BehaviorTree.Actions;
 
 /// <summary>
-/// Moves the android to the current tool target.
+/// Moves the android to the current tool target (trash, a puddle, a mouse). Routine work: never climbs a table.
 /// </summary>
 public sealed class MoveToTargetAction : IBehaviorNode
 {
@@ -48,7 +48,7 @@ public sealed class MoveToTargetAction : IBehaviorNode
                 return null;
 
             return targetXform.Coordinates;
-        }, range);
+        }, range) { NeverClimbs = true };
     }
 
     /// <inheritdoc />
@@ -68,8 +68,6 @@ public sealed class MoveToTargetAction : IBehaviorNode
 
     private static void RecordFailure(EntityUid owner, AndroidBlackboard blackboard, AndroidInventoryComponent inventory, EntityUid target)
     {
-        blackboard.Log.Debug($"[MoveToTarget] Recording failure for target {target}");
-
         if (!blackboard.EntityManager.TryGetComponent<AndroidComponent>(owner, out var android))
             return;
 

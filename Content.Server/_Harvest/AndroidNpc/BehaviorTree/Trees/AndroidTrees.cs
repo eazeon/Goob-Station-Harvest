@@ -61,8 +61,8 @@ public static class AndroidTrees
     }
 
     /// <summary>
-    /// Automatic break every BreakIntervalSeconds, unless the android is busy with an order or fleeing.
-    /// An ongoing break keeps the branch active so its state machine can finish.
+    /// Automatic break every BreakIntervalSeconds, unless the android is busy with an order, has orders to serve or is
+    /// fleeing. An ongoing break keeps the branch active so its state machine can finish.
     /// </summary>
     public static IBehaviorNode TakeBreak()
     {
@@ -72,7 +72,8 @@ public static class AndroidTrees
                 bb.EntityManager.TryGetComponent<AndroidComponent>(owner, out var android) &&
                 !bb.EntityManager.HasComponent<AndroidOrderComponent>(owner) &&
                 android.Status != AndroidStatus.Fleeing &&
-                (android.BreakState != AndroidBreakState.None || bb.Timing.CurTime >= android.NextBreakAt)),
+                (android.BreakState != AndroidBreakState.None || bb.Timing.CurTime >= android.NextBreakAt &&
+                    !(bb.EntityManager.TryGetComponent<AndroidServiceComponent>(owner, out var service) && (service.Current != null || service.Pending.Count > 0)))),
             new TakeBreakAction()
         };
     }

@@ -38,6 +38,7 @@ public sealed class AndroidServiceSystem : EntitySystem
     [Dependency] private readonly EntityLookupSystem _lookup = default!;
     [Dependency] private readonly SharedContainerSystem _containers = default!;
     [Dependency] private readonly AndroidInventorySystem _inventory = default!;
+    [Dependency] private readonly AndroidBreakSystem _breaks = default!;
 
     private static readonly TimeSpan CustomerScanInterval = TimeSpan.FromSeconds(2);
     private const float CustomerScanRange = 20f;
@@ -78,34 +79,56 @@ public sealed class AndroidServiceSystem : EntitySystem
                 continue;
 
             service.NextCustomerScan = now + CustomerScanInterval;
-            QueueWaitingCustomers(uid, android, service);
+
+            // A worker on break does not serve the other androids: it would leave its seat for each order and come
+            // back. They wait for the end of its break; players can still interrupt it.
+            if (android.BreakState == AndroidBreakState.None)
+                QueueWaitingCustomers(uid, android, service);
         }
     }
 
     /// <summary>
     /// Queues an order for a player: the first menu entry the request mentions. When nothing on the menu is
-    /// recognized, something from the fallback menu is prepared instead and <paramref name="substitution"/> is the
-    /// line explaining it, to say instead of the usual reply. Returns false if the android has no menu.
+    /// recognized, something from the fallback menu is prepared instead. <paramref name="acknowledgment"/> is the
+    /// answer to say instead of the usual reply, naming what is prepared: the only line until it is served.
+    /// Returns false if the android has no menu.
     /// </summary>
-    public bool TryQueueRequest(EntityUid worker, EntityUid customer, string request, string language, out string? substitution)
+    public bool TryQueueRequest(EntityUid worker, EntityUid customer, string request, string language, out string? acknowledgment)
     {
-        substitution = null;
+        acknowledgment = null;
 
         if (!TryComp<AndroidComponent>(worker, out var android) || Menu(android.Job) is not { } menu || !menu.Items.Any())
             return false;
 
-        if (menu.Match(request, language, fuzzy: true) is { } item)
-            return Enqueue(worker, customer, item.Item, item.PrepSeconds, language);
+        // A player's order ends the break, like any order: the worker gets up to prepare it.
+        if (android.BreakState != AndroidBreakState.None)
+        {
+            _breaks.EndBreak(worker);
+            android.NextBreakAt = _timing.CurTime + _prototypeManager.AndroidConfig().NextBreakDelay(_random);
+        }
 
         var job = _prototypeManager.AndroidJobData(android.Job);
+        var lines = job?.LinesFor(language);
+
+        if (menu.Match(request, language, fuzzy: true) is { } item)
+        {
+            if (!Enqueue(worker, customer, item.Item, item.PrepSeconds, language, announced: true))
+                return false;
+
+            if (lines != null && _dialogue.Pick(lines.Preparing) is { } preparing)
+                acknowledgment = AndroidData.Format(preparing, ("item", MenuName(android.Job, item.Item, language)), ("customer", CustomerName(customer)));
+
+            return true;
+        }
+
         var fallback = job is { FallbackMenu.Count: > 0 } ? _random.Pick(job.FallbackMenu) : _random.Pick(menu.Items.ToList()).Item;
         var prep = menu.Items.FirstOrDefault(m => m.Item == fallback)?.PrepSeconds ?? DefaultPrepSeconds;
 
-        if (!Enqueue(worker, customer, fallback, prep, language, substituted: true))
+        if (!Enqueue(worker, customer, fallback, prep, language, substituted: true, announced: true))
             return false;
 
-        if (job?.LinesFor(language) is { } lines && _dialogue.Pick(lines.UnknownOrder) is { } line)
-            substitution = AndroidData.Format(line, ("item", MenuName(android.Job, fallback, language)));
+        if (lines != null && _dialogue.Pick(lines.UnknownOrder) is { } line)
+            acknowledgment = AndroidData.Format(line, ("item", MenuName(android.Job, fallback, language)));
 
         return true;
     }
@@ -144,14 +167,22 @@ public sealed class AndroidServiceSystem : EntitySystem
             .ToList();
     }
 
-    private bool Enqueue(EntityUid worker, EntityUid customer, EntProtoId item, float prepSeconds, string language, bool substituted = false)
+    /// <summary>
+    /// How the worker addresses a customer: an android by its first name ("Gérard", not "Androïde Gérard").
+    /// </summary>
+    private string CustomerName(EntityUid customer)
+    {
+        return TryComp<AndroidIdentityComponent>(customer, out var identity) && identity.FirstName.Length > 0 ? identity.FirstName : Name(customer);
+    }
+
+    private bool Enqueue(EntityUid worker, EntityUid customer, EntProtoId item, float prepSeconds, string language, bool substituted = false, bool announced = false)
     {
         if (!_prototypeManager.HasIndex(item) || !TryComp<AndroidComponent>(worker, out var android))
             return false;
 
         var name = MenuName(android.Job, item, language);
         var service = EnsureComp<AndroidServiceComponent>(worker);
-        service.Pending.Enqueue(new AndroidServiceRequest(customer, Name(customer), item, name, prepSeconds, language, substituted));
+        service.Pending.Enqueue(new AndroidServiceRequest(customer, CustomerName(customer), item, name, prepSeconds, language, substituted, announced));
         return true;
     }
 
@@ -238,7 +269,7 @@ public sealed class AndroidServiceSystem : EntitySystem
         if (service.ReadyAt == null)
         {
             service.ReadyAt = _timing.CurTime + TimeSpan.FromSeconds(request.PrepSeconds);
-            if (lines != null && !request.Substituted)
+            if (lines != null && !request.Announced)
                 _dialogue.SpeakRandom(worker, lines.Preparing, values);
 
             return BehaviorStatus.Running;

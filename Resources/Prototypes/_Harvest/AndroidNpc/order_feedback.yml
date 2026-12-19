@@ -30,7 +30,8 @@
   noActiveCustomerOrder: "I don't have an order right now."
   statusReportCannotWork: "I cannot continue working right now."
   statusReportKeepDistance: "I will keep my distance."
-  statusReportNoTask: "No active task."
+  statusReportNoTask: "I'm on duty, nothing in progress right now."
+  leavingDamaged: "I'm too damaged to work. Going for maintenance, a replacement is on its way."
   statusReportServing: "I am preparing an order for {target}."
   statusReportFighting: "I am defending myself."
   retaliate:
@@ -61,10 +62,10 @@
   forcedOrderIssuer: "Central Command"
   customer:
     barOrder:
-    - "Could I get a {0}?"
-    - "I'll have a {0}, please."
-    - "One {0}, whenever you get a chance."
-    - "Mind pouring me a {0}?"
+    - "Could I get {0}, please?"
+    - "I'll have {0}, please."
+    - "{0}, whenever you get a chance."
+    - "Mind pouring me this: {0}?"
     kitchenOrder:
     - "Could I get some {0}?"
     - "I'll have the {0}, please."
@@ -122,7 +123,8 @@
   noActiveCustomerOrder: "Je n'ai rien commandé pour l'instant."
   statusReportCannotWork: "Je ne peux pas travailler pour le moment."
   statusReportKeepDistance: "Je garde mes distances."
-  statusReportNoTask: "Aucune tâche en cours."
+  statusReportNoTask: "Je suis en service, rien en cours pour l'instant."
+  leavingDamaged: "Je suis trop endommagé pour travailler. Je pars en maintenance, un remplaçant arrive."
   statusReportServing: "Je prépare une commande pour {target}."
   statusReportFighting: "Je me défends."
   retaliate:
@@ -153,22 +155,22 @@
   forcedOrderIssuer: "le Commandement Central"
   customer:
     barOrder:
-    - "Je pourrais avoir un {0} ?"
-    - "Je vais prendre un {0}, s'il vous plaît."
-    - "Un {0}, quand vous aurez un moment."
-    - "Vous pourriez me servir un {0} ?"
-    kitchenOrder:
-    - "Je pourrais avoir {0} ?"
-    - "Je vais prendre {0}, s'il vous plaît."
+    - "Pour moi ce sera : {0}."
+    - "Je vais prendre : {0}, s'il vous plaît."
     - "{0}, quand vous aurez un moment."
-    - "Vous pourriez me préparer {0} ?"
+    - "Vous pourriez me servir ceci : {0} ?"
+    kitchenOrder:
+    - "Pour moi ce sera : {0}."
+    - "Je vais prendre : {0}, s'il vous plaît."
+    - "{0}, quand vous aurez un moment."
+    - "Vous pourriez me préparer ceci : {0} ?"
     barReminder:
-    - "Comme je disais, j'aimerais un {0}."
-    - "J'attends toujours mon {0}..."
-    - "Vous n'avez pas oublié mon {0} ?"
-    - "Je suis toujours en attente de mon {0}."
+    - "Comme je disais : {0}."
+    - "J'attends toujours ma commande : {0}..."
+    - "Vous n'avez pas oublié ma commande ? {0}."
+    - "Je suis toujours en attente de ma commande : {0}."
     kitchenReminder:
-    - "Comme je disais, j'aimerais {0}."
+    - "Comme je disais : {0}."
     - "J'attends toujours : {0}..."
     - "Vous n'avez pas oublié ma commande ? {0}."
     - "Je suis toujours en attente : {0}."

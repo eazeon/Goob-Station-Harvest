@@ -137,8 +137,14 @@ public sealed class AndroidDialogueSystem : EntitySystem
 
     private void Enqueue(EntityUid source, string message, ProtoId<RadioChannelPrototype>? radio, float delaySeconds)
     {
-        if (!Deleted(source) && !string.IsNullOrWhiteSpace(message))
-            _queue.Add(new QueuedLine(_timing.CurTime + TimeSpan.FromSeconds(delaySeconds), source, message, radio));
+        if (Deleted(source) || string.IsNullOrWhiteSpace(message))
+            return;
+
+        // Lines starting with an item name ("{item}, coming up") would start in lowercase.
+        if (char.IsLower(message[0]))
+            message = char.ToUpperInvariant(message[0]) + message[1..];
+
+        _queue.Add(new QueuedLine(_timing.CurTime + TimeSpan.FromSeconds(delaySeconds), source, message, radio));
     }
 
     private void FlushQueue(TimeSpan now)
@@ -262,7 +268,8 @@ public sealed class AndroidDialogueSystem : EntitySystem
         {
             AndroidStatus.OnBreak => Pick(lines.Break),
             AndroidStatus.Fleeing => Pick(lines.Flee),
-            AndroidStatus.Working when previous is AndroidStatus.OnBreak or AndroidStatus.FollowingOrder => Pick(lines.BackToWork),
+            // After an order the acknowledgment ("back to work") already said it.
+            AndroidStatus.Working when previous is AndroidStatus.OnBreak => Pick(lines.BackToWork),
             _ => null,
         };
     }

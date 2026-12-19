@@ -126,6 +126,7 @@ public sealed class AndroidMedicSystem : EntitySystem
     /// </summary>
     private const float BedSearchRange = 15f;
     private static readonly TimeSpan UnreachableBedMemory = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan UnreachablePatientMemory = TimeSpan.FromMinutes(2);
 
     private enum Need
     {
@@ -308,6 +309,7 @@ public sealed class AndroidMedicSystem : EntitySystem
             return BehaviorStatus.Failure;
         }
 
+        comp.NoPathPatient = null;
         var now = _timing.CurTime;
         if (comp.CareUntil == null)
         {
@@ -349,6 +351,8 @@ public sealed class AndroidMedicSystem : EntitySystem
         // Picking up needs to be closer than treating: walk up to the patient first.
         if ((_transform.GetWorldPosition(patient) - _transform.GetWorldPosition(medic)).Length() > PullRange)
             return BehaviorStatus.Failure;
+
+        comp.NoPathPatient = null;
 
         // Carrying takes both hands.
         for (var i = 0; i < carriable.FreeHandsRequired && _hands.CountFreeHands(medic) < carriable.FreeHandsRequired; i++)
@@ -534,6 +538,31 @@ public sealed class AndroidMedicSystem : EntitySystem
                !_claims.IsClaimedByOther(bed, medic);
     }
 
+    /// <summary>
+    /// No path reaches the patient: it is dropped and the next patient looked for right away. The second time in a row
+    /// it is left alone for <see cref="UnreachablePatientMemory"/>.
+    /// </summary>
+    public void PatientUnreachable(EntityUid medic)
+    {
+        if (!TryComp<AndroidMedicComponent>(medic, out var comp) || comp.Patient is not { } patient)
+            return;
+
+        if (comp.NoPathPatient == patient)
+        {
+            comp.NoPathPatient = null;
+            comp.UnreachablePatients[patient] = _timing.CurTime;
+            if (comp.Caller == patient)
+                comp.Caller = null;
+        }
+        else
+        {
+            comp.NoPathPatient = patient;
+        }
+
+        DropPatient(medic, comp);
+        comp.NextScanAt = TimeSpan.Zero;
+    }
+
     public void DropPatient(EntityUid medic, AndroidMedicComponent comp)
     {
         if (comp.Patient is { } patient)
@@ -553,6 +582,7 @@ public sealed class AndroidMedicSystem : EntitySystem
     private Need NeedOf(EntityUid medic, AndroidMedicComponent comp, EntityUid patient)
     {
         if (patient == medic || Deleted(patient) ||
+            comp.UnreachablePatients.TryGetValue(patient, out var unreachableAt) && _timing.CurTime - unreachableAt < UnreachablePatientMemory ||
             !TryComp<MobStateComponent>(patient, out var mob) ||
             !TryComp<DamageableComponent>(patient, out var damage) ||
             _containers.IsEntityInContainer(patient) ||

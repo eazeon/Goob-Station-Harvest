@@ -21,7 +21,6 @@ using Robust.Shared.Map;
 using Robust.Shared.Map.Components;
 using Robust.Shared.Physics;
 using Robust.Shared.Physics.Systems;
-using Robust.Shared.Log;
 using Content.Server.NPC.Pathfinding;
 using Content.Shared.NPC;
 using Robust.Shared.Utility;
@@ -64,10 +63,12 @@ public sealed class MoveToAction : IBehaviorNode
 
     private const float DoorAheadRange = 1.3f;
 
+    private const int PathCheckSteps = 16;
+
     /// <summary>
     /// How long a tile given up on (NoPath) stays refused: see <see cref="AndroidComponent.UnreachableTiles"/>.
     /// </summary>
-    private static readonly TimeSpan UnreachableMemory = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan UnreachableMemory = TimeSpan.FromSeconds(120);
 
     private readonly Dictionary<EntityUid, MoveState> _states = new();
     private MoveState _state = new();
@@ -84,6 +85,19 @@ public sealed class MoveToAction : IBehaviorNode
     /// (patients, orders, fleeing), where one failed search must not stop the android from trying again.
     /// </summary>
     public bool RemembersUnreachable { get; init; }
+
+    /// <summary>
+    /// Whether the move may climb tables as a last resort. Routine moves (cleaning, patrols, breaks, standing spots)
+    /// never do: an android hopping over the bar to reach a stool looks broken, so it picks another target instead.
+    /// Routine moves that remember unreachable targets never climb either.
+    /// </summary>
+    public bool NeverClimbs { get; init; }
+
+    /// <summary>
+    /// Called before the failure callback when the move gives up because no path reaches the target, as opposed to
+    /// a stuck move or a door in the way, which may well work on the next try.
+    /// </summary>
+    public Action<EntityUid, AndroidBlackboard>? OnNoPath { get; init; }
 
     /// <summary>
     /// Creates a move action with a target provider and arrival range.
@@ -133,7 +147,6 @@ public sealed class MoveToAction : IBehaviorNode
 
         var range = _getRange?.Invoke(owner, blackboard) ?? _range;
         var ownerPos = blackboard.Transform.GetWorldPosition(ownerXform);
-        var sawmill = blackboard.Log;
 
         // Fast path: if already close enough to the raw target, no pathfinding work is needed.
         var rawMap = blackboard.Transform.ToMapCoordinates(rawTarget.Value);
@@ -145,7 +158,6 @@ public sealed class MoveToAction : IBehaviorNode
                 if (blackboard.EntityManager.TryGetComponent<NPCSteeringComponent>(owner, out var steer))
                     blackboard.Steering.Unregister(owner, steer);
 
-                sawmill.Debug($"[MoveTo] already in range of raw target (distance {rawDistance:F2})");
                 _state.ClimbAllowed = false;
                 ResetNoPathCounters(owner, blackboard);
                 return BehaviorStatus.Success;
@@ -156,7 +168,8 @@ public sealed class MoveToAction : IBehaviorNode
         var target = ResolveWalkableTarget(owner, rawTarget.Value, ownerXform, blackboard);
         if (target == null || !target.Value.IsValid(blackboard.EntityManager))
         {
-            sawmill.Debug($"[MoveTo] no walkable tile near raw target {rawTarget.Value} ({rawMap.Position}) for {owner}");
+            // No walkable tile around the target at all: nothing can reach it.
+            OnNoPath?.Invoke(owner, blackboard);
             FailAndCleanup(owner, blackboard);
             return BehaviorStatus.Failure;
         }
@@ -164,7 +177,6 @@ public sealed class MoveToAction : IBehaviorNode
         var resolvedTarget = target.Value;
         if (RemembersUnreachable && IsUnreachable(owner, resolvedTarget, blackboard))
         {
-            sawmill.Debug($"[MoveTo] {resolvedTarget} was unreachable a moment ago; failing at once");
             FailAndCleanup(owner, blackboard);
             return BehaviorStatus.Failure;
         }
@@ -177,10 +189,7 @@ public sealed class MoveToAction : IBehaviorNode
             _state.LastResolvedTarget = resolvedTarget;
             _state.ClimbAllowed = false;
             ResetNoPathCounters(owner, blackboard);
-            sawmill.Debug($"[MoveTo] new resolved target {resolvedTarget}; climbing fallback reset");
         }
-
-        sawmill.Debug($"[MoveTo] rawTarget={rawTarget.Value} resolvedTarget={resolvedTarget} range={range:F2}");
 
         // If we are already in range of the resolved tile, succeed immediately.
         var resolvedMap = blackboard.Transform.ToMapCoordinates(resolvedTarget);
@@ -197,7 +206,6 @@ public sealed class MoveToAction : IBehaviorNode
                 if (steering != null)
                     blackboard.Steering.Unregister(owner, steering);
 
-                sawmill.Debug($"[MoveTo] in range of resolved target (distance {resolvedDistance:F2})");
                 _state.ClimbAllowed = false;
                 ResetNoPathCounters(owner, blackboard);
                 return BehaviorStatus.Success;
@@ -234,7 +242,7 @@ public sealed class MoveToAction : IBehaviorNode
 
             // Climbing tables and railings is only used as a last resort when no walkable
             // path is found. The first attempt is always made without the climbing flag.
-            if (_state.ClimbAllowed && CanClimb(owner, blackboard))
+            if (_state.ClimbAllowed && !NeverClimbs && !RemembersUnreachable && CanClimb(owner, blackboard))
             {
                 steering.Flags |= PathFlags.Climbing;
             }
@@ -251,15 +259,8 @@ public sealed class MoveToAction : IBehaviorNode
 
         TryOpenDoorsOnPath(owner, blackboard, steering);
 
-        // Building the diagnostics string every tick is wasteful when debug logging is off.
-        var diagnostics = sawmill.IsLogLevelEnabled(LogLevel.Debug)
-            ? GetMovementDiagnostics(owner, blackboard, steering)
-            : (distance: 0f, diag: string.Empty);
-        sawmill.Debug($"[MoveTo] steering.Status={steering.Status} target={steering.Coordinates} distance={diagnostics.distance:F2} pathCount={steering.CurrentPath.Count} directMove={steering.DirectMove} flags={steering.Flags}");
-
         if (!IsPathAccessible(owner, steering, blackboard))
         {
-            sawmill.Debug($"[MoveTo] path contains an inaccessible door for {owner}");
             blackboard.Steering.Unregister(owner, steering);
             FailAndCleanup(owner, blackboard);
             return BehaviorStatus.Failure;
@@ -268,20 +269,16 @@ public sealed class MoveToAction : IBehaviorNode
         switch (steering.Status)
         {
             case SteeringStatus.InRange:
-                sawmill.Debug($"[MoveTo] in range of {steering.Coordinates} (distance {diagnostics.distance:F2})");
                 ResetNoPathCounters(owner, blackboard);
                 return BehaviorStatus.Success;
 
             case SteeringStatus.NoPath:
-                sawmill.Debug($"[MoveTo] NoPath to {steering.Coordinates} for {owner}; {diagnostics.diag}");
                 return HandleNoPath(owner, blackboard, steering, resolvedTarget);
 
             case SteeringStatus.Moving:
-                sawmill.Debug($"[MoveTo] Moving toward {steering.Coordinates} (distance {diagnostics.distance:F2})");
                 UpdatePathProgress(owner, blackboard, ownerPos);
                 if (IsStuck(blackboard, steering, resolvedTarget, ownerPos))
                 {
-                    sawmill.Debug($"[MoveTo] no progress towards {resolvedTarget} for {StuckTime.TotalSeconds} s; giving up");
                     _state.WatchedTarget = null;
                     blackboard.Steering.Unregister(owner, steering);
                     FailAndCleanup(owner, blackboard);
@@ -291,7 +288,6 @@ public sealed class MoveToAction : IBehaviorNode
                 return BehaviorStatus.Running;
 
             default:
-                sawmill.Debug($"[MoveTo] Unknown steering status {steering.Status} for {owner}; {diagnostics.diag}");
                 blackboard.Steering.Unregister(owner, steering);
                 FailAndCleanup(owner, blackboard);
                 return BehaviorStatus.Failure;
@@ -316,7 +312,7 @@ public sealed class MoveToAction : IBehaviorNode
             steering.Flags |= PathFlags.Smashing; // Harvest - under admin orders, break what blocks the way
 
         // Climbing is only allowed as a last resort; set it here so the next path request uses it.
-        if (_state.ClimbAllowed && CanClimb(owner, blackboard))
+        if (_state.ClimbAllowed && !NeverClimbs && !RemembersUnreachable && CanClimb(owner, blackboard))
         {
             steering.Flags |= PathFlags.Climbing;
         }
@@ -328,7 +324,6 @@ public sealed class MoveToAction : IBehaviorNode
 
     private BehaviorStatus HandleNoPath(EntityUid owner, AndroidBlackboard blackboard, NPCSteeringComponent steering, EntityCoordinates resolvedTarget)
     {
-        var sawmill = blackboard.Log;
         if (!blackboard.EntityManager.TryGetComponent<AndroidInventoryComponent>(owner, out var inventory))
         {
             blackboard.Steering.Unregister(owner, steering);
@@ -340,7 +335,6 @@ public sealed class MoveToAction : IBehaviorNode
         // cancel the in-progress request and make it even harder for the navmesh to catch up.
         if (steering.Pathfind)
         {
-            sawmill.Debug($"[MoveTo] NoPath but path request still in flight for {resolvedTarget}; waiting");
             return BehaviorStatus.Running;
         }
 
@@ -360,7 +354,6 @@ public sealed class MoveToAction : IBehaviorNode
             if (!_state.ClimbAllowed)
             {
                 _state.ClimbAllowed = true;
-                sawmill.Debug($"[MoveTo] first NoPath to {resolvedTarget}; enabling climbing as last resort");
             }
 
             ReRegisterSteering(owner, blackboard, steering, resolvedTarget);
@@ -369,26 +362,24 @@ public sealed class MoveToAction : IBehaviorNode
 
         inventory.ConsecutiveNoPathCount++;
 
-        if (now - inventory.NoPathStartTime < window)
+        // A routine target (a mess, a patrol spot) is given up after the second failed search: each one
+        // explores every tile the android can reach, so retrying it for the whole window is costly.
+        if (!RemembersUnreachable && now - inventory.NoPathStartTime < window)
         {
             if (now - inventory.NoPathLastReregisterTime >= reregisterInterval)
             {
-                sawmill.Debug($"[MoveTo] NoPath retry #{inventory.ConsecutiveNoPathCount}, re-registering for {resolvedTarget}");
                 inventory.NoPathLastReregisterTime = now;
                 ReRegisterSteering(owner, blackboard, steering, resolvedTarget);
             }
-            else
-            {
-                sawmill.Debug($"[MoveTo] NoPath retry #{inventory.ConsecutiveNoPathCount}, waiting");
-            }
+
             return BehaviorStatus.Running;
         }
 
-        sawmill.Info($"[MoveTo] {blackboard.EntityManager.ToPrettyString(owner)}: NoPath persisted for {window.TotalSeconds:F1}s after {inventory.ConsecutiveNoPathCount} ticks, giving up on {resolvedTarget}");
         ResetNoPathCounters(owner, blackboard);
         if (RemembersUnreachable)
             RememberUnreachable(owner, resolvedTarget, blackboard);
         blackboard.Steering.Unregister(owner, steering);
+        OnNoPath?.Invoke(owner, blackboard);
         FailAndCleanup(owner, blackboard);
         _state.ClimbAllowed = false;
         return BehaviorStatus.Failure;
@@ -458,7 +449,6 @@ public sealed class MoveToAction : IBehaviorNode
         }
     }
 
-
     /// <summary>
     /// Converts the target to the android's current grid. Pathfinding needs grid-relative
     /// coordinates; if the target is parented to the map or to a different grid, the same world
@@ -508,7 +498,6 @@ public sealed class MoveToAction : IBehaviorNode
                 (ownerPos - inventory.ResolvedTargetOwnerPos).Length() <= cacheOwnerMoveThreshold &&
                 cachedResolved.IsValid(blackboard.EntityManager))
             {
-                blackboard.Log.Debug($"[MoveTo] using cached walkable target {cachedResolved} for {rawTarget}");
                 return cachedResolved;
             }
         }
@@ -676,7 +665,9 @@ public sealed class MoveToAction : IBehaviorNode
         var doors = blackboard.EntityManager.System<SharedDoorSystem>();
         var mapSys = blackboard.EntityManager.System<SharedMapSystem>();
 
-        foreach (var poly in steering.CurrentPath)
+        // The pathfinder already avoided the doors the android cannot open: only a door closing, bolted or
+        // losing power since then matters, and only the next steps need checking at every tick.
+        foreach (var poly in steering.CurrentPath.Take(PathCheckSteps))
         {
             if ((poly.Data.Flags & PathfindingBreadcrumbFlag.Door) == 0)
                 continue;
@@ -774,38 +765,6 @@ public sealed class MoveToAction : IBehaviorNode
         }
 
         return null;
-    }
-
-    private static (float distance, string diag) GetMovementDiagnostics(EntityUid owner, AndroidBlackboard blackboard, NPCSteeringComponent steering)
-    {
-        var distance = 0f;
-        var diag = new System.Text.StringBuilder();
-
-        if (blackboard.EntityManager.TryGetComponent<TransformComponent>(owner, out var ownerXform))
-        {
-            var targetMap = blackboard.Transform.ToMapCoordinates(steering.Coordinates);
-            if (targetMap != MapCoordinates.Nullspace)
-            {
-                var ownerPos = blackboard.Transform.GetWorldPosition(ownerXform);
-                distance = (targetMap.Position - ownerPos).Length();
-            }
-        }
-
-        if (blackboard.EntityManager.TryGetComponent<InputMoverComponent>(owner, out var mover))
-            diag.Append($"CanMove={mover.CanMove} ");
-        else
-            diag.Append("NoInputMover ");
-
-        if (blackboard.EntityManager.TryGetComponent<PhysicsComponent>(owner, out var physics))
-            diag.Append($"BodyType={physics.BodyType} BodyStatus={physics.BodyStatus} ");
-
-        if (blackboard.EntityManager.TryGetComponent<MobStateComponent>(owner, out var mobState))
-            diag.Append($"MobState={mobState.CurrentState} ");
-
-        if (blackboard.EntityManager.TryGetComponent<MovementSpeedModifierComponent>(owner, out var speed))
-            diag.Append($"WalkSpeed={speed.CurrentWalkSpeed:F2} SprintSpeed={speed.CurrentSprintSpeed:F2}");
-
-        return (distance, diag.ToString());
     }
 
     /// <summary>

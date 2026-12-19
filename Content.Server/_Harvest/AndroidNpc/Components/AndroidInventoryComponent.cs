@@ -99,6 +99,14 @@ public sealed partial class AndroidInventoryComponent : Component
     public EntityUid? FlashlightCharger { get; set; }
 
     /// <summary>
+    /// Light from nearby lamps, measured at <see cref="AmbientLightAt"/>: looking for every lamp around at each
+    /// tree tick is costly, and the lighting changes slowly.
+    /// </summary>
+    [ViewVariables] public float AmbientLight { get; set; }
+
+    [ViewVariables] public TimeSpan AmbientLightAt { get; set; } = TimeSpan.Zero;
+
+    /// <summary>
     /// Power cell removed from the flashlight while it sits in the charger.
     /// </summary>
     [ViewVariables]

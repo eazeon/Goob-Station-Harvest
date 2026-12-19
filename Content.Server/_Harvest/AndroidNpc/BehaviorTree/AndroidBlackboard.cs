@@ -9,7 +9,6 @@ using Content.Server.NPC.Pathfinding;
 using Content.Server.NPC.Systems;
 using Robust.Shared.GameObjects;
 using Robust.Shared.IoC;
-using Robust.Shared.Log;
 using Robust.Shared.Map;
 using Robust.Shared.Prototypes;
 using Robust.Shared.Random;
@@ -33,7 +32,6 @@ public sealed class AndroidBlackboard
     public IBlacklistManager Blacklist { get; }
     public ClaimedTargetsSystem Claims { get; }
     public IPrototypeManager Prototype { get; }
-    public ISawmill Log { get; }
 
     /// <summary>
     /// Optional trace of the nodes evaluated this tick, filled only while an admin inspects the android.
@@ -60,7 +58,6 @@ public sealed class AndroidBlackboard
         Timing = IoCManager.Resolve<IGameTiming>();
         Random = IoCManager.Resolve<IRobustRandom>();
         Prototype = IoCManager.Resolve<IPrototypeManager>();
-        Log = IoCManager.Resolve<ILogManager>().GetSawmill("AndroidNpc");
     }
 
     /// <summary>

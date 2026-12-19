@@ -67,7 +67,6 @@ public sealed class AndroidConversationSystem : EntitySystem
 
     private const float BeaconNameRange = 40f;
 
-
     private readonly ConcurrentQueue<(int Id, AndroidConversationPrediction? Prediction)> _results = new();
     private readonly Dictionary<int, PendingConversation> _pending = new();
     private readonly Dictionary<string, HashSet<string>> _intentSets = new();
@@ -194,9 +193,6 @@ public sealed class AndroidConversationSystem : EntitySystem
                 conversation.PendingRequest = null;
             }
 
-            if (result.Prediction == null)
-                Log.Debug($"[AndroidNpc] Conversation backend unavailable, using local rules for {ToPrettyString(request.Android)}");
-
             if (CanReply(request.Android))
                 Resolve(request, result.Prediction);
         }
@@ -279,8 +275,6 @@ public sealed class AndroidConversationSystem : EntitySystem
         conversation.LastReply = reply;
         conversation.LastEffect = effect;
 
-        Log.Debug($"[AndroidNpc] {ToPrettyString(request.Android)} heard \"{request.Text}\": intent={intent} ({source}), tone={tone}, lang={request.Language}, effect={effect}");
-
         if (!string.IsNullOrWhiteSpace(reply))
             _dialogue.Reply(request.Android, reply, request.Radio);
     }
@@ -317,9 +311,9 @@ public sealed class AndroidConversationSystem : EntitySystem
                 return GiveSupply(request, proto, lines, reply);
 
             case AndroidConversationEffect.PrepareOrder:
-                // An order not on the menu is answered with what is prepared instead.
-                return _service.TryQueueRequest(android, request.Speaker, request.Text, request.Language, out var substitution) && substitution != null
-                    ? substitution
+                // Answered once, naming what is prepared (something else when it is not on the menu).
+                return _service.TryQueueRequest(android, request.Speaker, request.Text, request.Language, out var acknowledgment) && acknowledgment != null
+                    ? acknowledgment
                     : reply;
 
             case AndroidConversationEffect.Emergency:
